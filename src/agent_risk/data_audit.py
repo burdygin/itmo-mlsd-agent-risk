@@ -1,16 +1,15 @@
 """Stage 1 checks: train features, and a test count from scenarios and labels only."""
 
 import hashlib
-from collections import Counter, defaultdict
+from collections import Counter
 from pathlib import Path
 
+from agent_risk.ambiguity import SizeKey, ambiguity_summary
 from agent_risk.catalog import ContextLevel, Effect, TaskKind
 from agent_risk.dataset import (
-    Example,
-    FeatureValue,
     OpenSplit,
-    feature_values,
     load_examples,
+    load_v0_train,
     verified_table,
 )
 from agent_risk.ml_backend import roc_auc
@@ -37,41 +36,13 @@ def _tool_auc(rows: list[tuple[str, str, int]]) -> float:
 
 
 def _v0_auc(root: Path) -> float:
-    train = {
-        row["family_id"] for row in read_rows(root / "scenarios.csv.gz") if row["split"] == "train"
-    }
-    labels = {
-        row["call_id"]: int(row["y"])
-        for row in read_rows(root / "labels.csv.gz")
-        if row["call_id"].partition("-R")[0] in train and row["y"]
-    }
     return _tool_auc(
         [
-            (row["run_id"].partition("-R")[0], row["tool"], labels[row["call_id"]])
-            for row in read_rows(root / "calls.csv.gz")
-            if row["call_id"] in labels and row["effect"] in (Effect.WRITE, Effect.SEND)
+            (row.family, row.features.tool, y)
+            for row in load_v0_train(root)
+            if row.features.effect in (Effect.WRITE, Effect.SEND) and (y := row.y) is not None
         ]
     )
-
-
-def _ambiguity(rows: list[Example]) -> dict[str, int | float]:
-    groups: defaultdict[tuple[FeatureValue, ...], Counter[int]] = defaultdict(Counter)
-    for row in rows:
-        if (y := row.y) is not None:
-            groups[feature_values(row.features)][y] += 1
-    conflicts = [counts for counts in groups.values() if counts[0] and counts[1]]
-    minimum = sum(min(counts[0], counts[1]) for counts in conflicts)
-    in_conflicts = sum(counts.total() for counts in conflicts)
-    total = sum(counts.total() for counts in groups.values())
-    return {
-        "labeled_calls": total,
-        "groups": len(groups),
-        "conflict_groups": len(conflicts),
-        "minimum_errors": minimum,
-        "calls_in_conflicts": in_conflicts,
-        "error_lower_bound": minimum / total,
-        "conflict_call_share": in_conflicts / total,
-    }
 
 
 def _test_positive_families(root: Path) -> int:
@@ -146,9 +117,11 @@ def run_audit(root: Path, previous: Path, output: Path) -> None:
                 "unresolved_have_reason": missing == 0,
             },
             "ambiguity": {
-                "all": _ambiguity(rows),
+                "all": ambiguity_summary(rows, SizeKey.EXACT),
                 **{
-                    context.value: _ambiguity([row for row in rows if row.context is context])
+                    context.value: ambiguity_summary(
+                        [row for row in rows if row.context is context], SizeKey.EXACT
+                    )
                     for context in ContextLevel
                 },
             },

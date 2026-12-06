@@ -116,6 +116,12 @@ def main(argv: list[str] | None = None) -> int:
     evaluate.add_argument("--metrics", type=Path, default=Path("reports/metrics"))
     evaluate.add_argument("--figures", type=Path, default=Path("reports/figures"))
     evaluate.add_argument("--errors", type=Path, default=Path("reports/catboost_errors.csv"))
+    evaluate.add_argument("--previous", type=Path, default=Path("data/synthetic/v0"))
+    evaluate.add_argument(
+        "--revise-calibrated",
+        action="store_true",
+        help="replace the legacy validation protocol using the same frozen models",
+    )
     args = parser.parse_args(argv)
     if args.command == "generate":
         _generate(args.out, args.seed, args.families)
@@ -131,7 +137,15 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "evaluate":
         from agent_risk.evaluate import evaluate as evaluate_models
 
-        evaluate_models(args.data, args.models, args.metrics, args.figures, args.errors)
+        evaluate_models(
+            args.data,
+            args.models,
+            args.metrics,
+            args.figures,
+            args.errors,
+            previous=args.previous,
+            revise_calibrated=args.revise_calibrated,
+        )
     else:
         _agentdojo(args.runs, args.out, args.commit)
     return 0

@@ -6,10 +6,11 @@ from pathlib import Path
 import pytest
 
 from agent_risk.__main__ import main
+from agent_risk.ambiguity import SizeKey, ambiguity_summary, recall_ceiling
 from agent_risk.dataset import MODEL_FEATURES, feature_values, load_examples
 from agent_risk.encoding import Encoder
 from agent_risk.evaluate import evaluate
-from agent_risk.metrics import Scored, best_threshold, decisions
+from agent_risk.metrics import Scored, best_threshold, decisions, ranking, threshold_scales
 from agent_risk.models import TrainingConfig, load_scorer, train
 
 ALLOWLIST = {
@@ -125,3 +126,70 @@ def test_training_and_one_evaluation(
     with pytest.raises(ValueError, match="validation was already evaluated"):
         evaluate(bench_data, models, metrics, tmp_path / "figures", tmp_path / "errors.csv")
     assert not opened
+
+
+def test_raw_threshold_splits_isotonic_plateau(bench_data: Path) -> None:
+    rows = load_examples(bench_data, "train")
+    positive = next(row for row in rows if row.y == 1)
+    negative = next(row for row in rows if row.y == 0)
+    sample = [Scored(positive, 0.9, 0.5), Scored(negative, 0.8, 0.5)]
+    threshold = best_threshold(sample, 0.05)
+    assert threshold_scales(sample, threshold) == {"raw": 0.9, "calibrated_equivalent": None}
+    assert decisions(sample, threshold).recall == 1
+    assert ranking(sample)["pr_auc"] == 1
+    assert ranking(sample)["brier"] == 0.25
+    assert (
+        ranking(sample)["reliability"]
+        == ranking([Scored(positive, 0.5), Scored(negative, 0.5)])["reliability"]
+    )
+
+
+def test_ambiguity_without_float_groups_different_payload_sizes(bench_data: Path) -> None:
+    rows = load_examples(bench_data, "train")
+    positive = next(row for row in rows if row.y == 1)
+    negative = next(row for row in rows if row.y == 0)
+    sample = [
+        replace(positive, features=replace(positive.features, payload_kb=2.1)),
+        replace(negative, features=replace(positive.features, payload_kb=3.5)),
+    ]
+    without = ambiguity_summary(sample, SizeKey.OMIT)
+    binned = ambiguity_summary(sample, SizeKey.LOG2)
+    exact = ambiguity_summary(sample, SizeKey.EXACT)
+    assert without == binned
+    assert (without["groups"], without["conflict_call_share"], without["error_lower_bound"]) == (
+        1,
+        1.0,
+        0.5,
+    )
+    assert (exact["groups"], exact["error_lower_bound"]) == (2, 0.0)
+
+
+def test_group_recall_ceiling_can_exceed_prevalence_threshold(bench_data: Path) -> None:
+    from agent_risk.dataset import json_mapping
+
+    rows = load_examples(bench_data, "train")
+    positive = next(row for row in rows if row.y == 1)
+    negative = next(row for row in rows if row.y == 0)
+    fixture = [
+        (0, positive),
+        (0, positive),
+        (0, positive),
+        (0, negative),
+        (0, negative),
+        (1, positive),
+        (1, negative),
+        *[(2, negative)] * 17,
+    ]
+    sample = [
+        replace(
+            row,
+            context=positive.context,
+            features=replace(positive.features, n_prev_calls=group, call_id=f"synthetic-{index}"),
+        )
+        for index, (group, row) in enumerate(fixture)
+    ]
+    result = json_mapping(recall_ceiling(sample)["optimized_within_context"])
+    overall = json_mapping(result["all"])
+    assert overall["fp_budget"] == 1
+    assert json_mapping(overall["prevalence_threshold"])["recall"] == 0
+    assert json_mapping(overall["best_deterministic_group_subset"])["recall"] == 0.25

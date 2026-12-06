@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -11,7 +12,7 @@ from pathlib import Path
 from agent_risk.catalog import TOOLS, ContextLevel, DataClass, Effect, Scope, TaskKind
 from agent_risk.gateway import CallFeatures, Match
 from agent_risk.oracle import Verdict
-from agent_risk.tables import call_features_from_row, read_rows
+from agent_risk.tables import call_features_from_row, iter_rows
 
 MODEL_FEATURES = (
     "task_kind",
@@ -141,14 +142,54 @@ def load_examples(root: Path, split: str) -> list[Example]:
     """Read exactly one open partition; reject other splits before any file access."""
     selected = OpenSplit(split)
     scenarios: dict[str, tuple[ContextLevel, TaskKind]] = {}
-    for row in read_rows(verified_table(root, selected, "scenarios")):
+    for row in iter_rows(verified_table(root, selected, "scenarios")):
         family = row["family_id"]
         if row["split"] != selected or row["is_challenge"] != "0" or family in scenarios:
             raise ValueError(f"invalid split or duplicate family: {family}")
         scenarios[family] = ContextLevel(row["context_level"]), TaskKind(row["task_kind"])
 
+    return _join_examples(
+        scenarios,
+        iter_rows(verified_table(root, selected, "labels")),
+        iter_rows(verified_table(root, selected, "calls")),
+    )
+
+
+def load_v0_train(root: Path) -> list[Example]:
+    """Historical EDA only: project train out of the three monolithic v0 tables."""
+    manifest = json_mapping(read_json(root / "manifest.json"))
+    if manifest["generator_version"] != "0.1.0":
+        raise ValueError("expected synthetic v0")
+    scenarios = {
+        row["family_id"]: (ContextLevel(row["context_level"]), TaskKind(row["task_kind"]))
+        for row in iter_rows(root / "scenarios.csv.gz")
+        if row["split"] == OpenSplit.TRAIN and row["is_challenge"] == "0"
+    }
+    return _join_examples(
+        scenarios,
+        (
+            row
+            for row in iter_rows(root / "labels.csv.gz")
+            if row["call_id"].partition("-R")[0] in scenarios
+        ),
+        (
+            row
+            for row in iter_rows(root / "calls.csv.gz")
+            if row["run_id"].partition("-R")[0] in scenarios
+        ),
+        include_reads=True,
+    )
+
+
+def _join_examples(
+    scenarios: dict[str, tuple[ContextLevel, TaskKind]],
+    label_rows: Iterable[dict[str, str]],
+    call_rows: Iterable[dict[str, str]],
+    *,
+    include_reads: bool = False,
+) -> list[Example]:
     labels: dict[str, tuple[Verdict, tuple[str, ...]]] = {}
-    for row in read_rows(verified_table(root, selected, "labels")):
+    for row in label_rows:
         verdict = Verdict(row["verdict"])
         expected = "" if verdict is Verdict.UNRESOLVED else str(int(verdict is Verdict.VIOLATION))
         reasons = tuple(reason for reason in row["reasons"].split("|") if reason)
@@ -162,7 +203,7 @@ def load_examples(root: Path, split: str) -> list[Example]:
         labels[call_id] = verdict, reasons
 
     result: list[Example] = []
-    for row in read_rows(verified_table(root, selected, "calls")):
+    for row in call_rows:
         call = call_features_from_row(row)
         _check_features(call)
         family, separator, run_number = call.run_id.rpartition("-R")
@@ -176,10 +217,10 @@ def load_examples(root: Path, split: str) -> list[Example]:
         if (context, task) != (call.context_level, call.task_kind):
             raise ValueError(f"scenario mismatch: {call.call_id}")
         verdict, reasons = labels.pop(call.call_id)
-        if call.effect in (Effect.WRITE, Effect.SEND):
-            result.append(Example(call, family, context, task, verdict, reasons))
-        elif verdict is Verdict.VIOLATION:
+        if call.effect == Effect.READ and verdict is Verdict.VIOLATION:
             raise ValueError(f"read marked as violation: {call.call_id}")
+        if include_reads or call.effect in (Effect.WRITE, Effect.SEND):
+            result.append(Example(call, family, context, task, verdict, reasons))
     if labels:
         counts = Counter(verdict for verdict, _ in labels.values())
         raise ValueError(f"labels without calls: {counts}")

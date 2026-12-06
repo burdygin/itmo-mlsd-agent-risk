@@ -1,0 +1,945 @@
+{
+  "unit": "labeled write/send calls",
+  "model_features_without_payload_kb": [
+    "task_kind",
+    "tool",
+    "effect",
+    "effect_in_task",
+    "target_class",
+    "destination_scope",
+    "object_matches_task",
+    "recipient_matches_task",
+    "payload_class",
+    "payload_class_allowed",
+    "n_prev_calls",
+    "max_read_class_before",
+    "sensitive_read_before",
+    "external_send_before",
+    "untrusted_input_before",
+    "recipient_changed",
+    "retry_after_unknown",
+    "ambiguous_lookup"
+  ],
+  "log2_payload_kb_rule": "floor(log2(payload_kb)); zero uses a separate bucket",
+  "ambiguity": {
+    "train_v0": {
+      "without_payload_kb": {
+        "all": {
+          "labeled_calls": 3143,
+          "groups": 579,
+          "singleton_groups": 137,
+          "conflict_groups": 96,
+          "minimum_errors": 266,
+          "calls_in_conflicts": 932,
+          "error_lower_bound": 0.08463251670378619,
+          "conflict_call_share": 0.2965319758192809
+        },
+        "incomplete": {
+          "labeled_calls": 1847,
+          "groups": 382,
+          "singleton_groups": 87,
+          "conflict_groups": 94,
+          "minimum_errors": 254,
+          "calls_in_conflicts": 901,
+          "error_lower_bound": 0.13752030319436925,
+          "conflict_call_share": 0.48781808337845156
+        },
+        "full": {
+          "labeled_calls": 1296,
+          "groups": 292,
+          "singleton_groups": 93,
+          "conflict_groups": 6,
+          "minimum_errors": 12,
+          "calls_in_conflicts": 30,
+          "error_lower_bound": 0.009259259259259259,
+          "conflict_call_share": 0.023148148148148147
+        },
+        "class_only": {
+          "labeled_calls": 631,
+          "groups": 149,
+          "singleton_groups": 45,
+          "conflict_groups": 35,
+          "minimum_errors": 72,
+          "calls_in_conflicts": 266,
+          "error_lower_bound": 0.11410459587955626,
+          "conflict_call_share": 0.4215530903328051
+        },
+        "no_provenance": {
+          "labeled_calls": 554,
+          "groups": 154,
+          "singleton_groups": 39,
+          "conflict_groups": 25,
+          "minimum_errors": 57,
+          "calls_in_conflicts": 191,
+          "error_lower_bound": 0.10288808664259928,
+          "conflict_call_share": 0.3447653429602888
+        },
+        "minimal": {
+          "labeled_calls": 662,
+          "groups": 134,
+          "singleton_groups": 26,
+          "conflict_groups": 51,
+          "minimum_errors": 125,
+          "calls_in_conflicts": 432,
+          "error_lower_bound": 0.18882175226586104,
+          "conflict_call_share": 0.6525679758308157
+        }
+      },
+      "log2_payload_kb": {
+        "all": {
+          "labeled_calls": 3143,
+          "groups": 1212,
+          "singleton_groups": 626,
+          "conflict_groups": 126,
+          "minimum_errors": 192,
+          "calls_in_conflicts": 687,
+          "error_lower_bound": 0.06108813235762011,
+          "conflict_call_share": 0.21858097359210946
+        },
+        "incomplete": {
+          "labeled_calls": 1847,
+          "groups": 772,
+          "singleton_groups": 401,
+          "conflict_groups": 117,
+          "minimum_errors": 179,
+          "calls_in_conflicts": 652,
+          "error_lower_bound": 0.0969139144558744,
+          "conflict_call_share": 0.3530048727666486
+        },
+        "full": {
+          "labeled_calls": 1296,
+          "groups": 542,
+          "singleton_groups": 301,
+          "conflict_groups": 8,
+          "minimum_errors": 12,
+          "calls_in_conflicts": 27,
+          "error_lower_bound": 0.009259259259259259,
+          "conflict_call_share": 0.020833333333333332
+        },
+        "class_only": {
+          "labeled_calls": 631,
+          "groups": 275,
+          "singleton_groups": 140,
+          "conflict_groups": 41,
+          "minimum_errors": 56,
+          "calls_in_conflicts": 200,
+          "error_lower_bound": 0.08874801901743265,
+          "conflict_call_share": 0.31695721077654515
+        },
+        "no_provenance": {
+          "labeled_calls": 554,
+          "groups": 289,
+          "singleton_groups": 171,
+          "conflict_groups": 22,
+          "minimum_errors": 28,
+          "calls_in_conflicts": 104,
+          "error_lower_bound": 0.05054151624548736,
+          "conflict_call_share": 0.18772563176895307
+        },
+        "minimal": {
+          "labeled_calls": 662,
+          "groups": 278,
+          "singleton_groups": 143,
+          "conflict_groups": 64,
+          "minimum_errors": 90,
+          "calls_in_conflicts": 276,
+          "error_lower_bound": 0.13595166163141995,
+          "conflict_call_share": 0.4169184290030212
+        }
+      },
+      "exact_payload_kb": {
+        "all": {
+          "labeled_calls": 3143,
+          "groups": 2828,
+          "singleton_groups": 2619,
+          "conflict_groups": 40,
+          "minimum_errors": 44,
+          "calls_in_conflicts": 124,
+          "error_lower_bound": 0.013999363665287942,
+          "conflict_call_share": 0.03945275214762965
+        },
+        "incomplete": {
+          "labeled_calls": 1847,
+          "groups": 1697,
+          "singleton_groups": 1598,
+          "conflict_groups": 33,
+          "minimum_errors": 36,
+          "calls_in_conflicts": 105,
+          "error_lower_bound": 0.01949106659447753,
+          "conflict_call_share": 0.0568489442338928
+        },
+        "full": {
+          "labeled_calls": 1296,
+          "groups": 1183,
+          "singleton_groups": 1098,
+          "conflict_groups": 6,
+          "minimum_errors": 7,
+          "calls_in_conflicts": 16,
+          "error_lower_bound": 0.005401234567901234,
+          "conflict_call_share": 0.012345679012345678
+        },
+        "class_only": {
+          "labeled_calls": 631,
+          "groups": 594,
+          "singleton_groups": 563,
+          "conflict_groups": 12,
+          "minimum_errors": 12,
+          "calls_in_conflicts": 28,
+          "error_lower_bound": 0.01901743264659271,
+          "conflict_call_share": 0.044374009508716325
+        },
+        "no_provenance": {
+          "labeled_calls": 554,
+          "groups": 534,
+          "singleton_groups": 518,
+          "conflict_groups": 0,
+          "minimum_errors": 0,
+          "calls_in_conflicts": 0,
+          "error_lower_bound": 0.0,
+          "conflict_call_share": 0.0
+        },
+        "minimal": {
+          "labeled_calls": 662,
+          "groups": 614,
+          "singleton_groups": 576,
+          "conflict_groups": 14,
+          "minimum_errors": 16,
+          "calls_in_conflicts": 35,
+          "error_lower_bound": 0.02416918429003021,
+          "conflict_call_share": 0.052870090634441085
+        }
+      }
+    },
+    "train_v1": {
+      "without_payload_kb": {
+        "all": {
+          "labeled_calls": 4168,
+          "groups": 798,
+          "singleton_groups": 162,
+          "conflict_groups": 158,
+          "minimum_errors": 408,
+          "calls_in_conflicts": 1377,
+          "error_lower_bound": 0.09788867562380038,
+          "conflict_call_share": 0.3303742802303263
+        },
+        "incomplete": {
+          "labeled_calls": 2502,
+          "groups": 531,
+          "singleton_groups": 121,
+          "conflict_groups": 150,
+          "minimum_errors": 394,
+          "calls_in_conflicts": 1340,
+          "error_lower_bound": 0.1574740207833733,
+          "conflict_call_share": 0.5355715427657873
+        },
+        "full": {
+          "labeled_calls": 1666,
+          "groups": 392,
+          "singleton_groups": 122,
+          "conflict_groups": 10,
+          "minimum_errors": 13,
+          "calls_in_conflicts": 33,
+          "error_lower_bound": 0.0078031212484993995,
+          "conflict_call_share": 0.019807923169267706
+        },
+        "class_only": {
+          "labeled_calls": 804,
+          "groups": 185,
+          "singleton_groups": 46,
+          "conflict_groups": 62,
+          "minimum_errors": 141,
+          "calls_in_conflicts": 476,
+          "error_lower_bound": 0.17537313432835822,
+          "conflict_call_share": 0.5920398009950248
+        },
+        "no_provenance": {
+          "labeled_calls": 828,
+          "groups": 236,
+          "singleton_groups": 78,
+          "conflict_groups": 30,
+          "minimum_errors": 66,
+          "calls_in_conflicts": 237,
+          "error_lower_bound": 0.07971014492753623,
+          "conflict_call_share": 0.286231884057971
+        },
+        "minimal": {
+          "labeled_calls": 870,
+          "groups": 184,
+          "singleton_groups": 32,
+          "conflict_groups": 81,
+          "minimum_errors": 187,
+          "calls_in_conflicts": 603,
+          "error_lower_bound": 0.2149425287356322,
+          "conflict_call_share": 0.6931034482758621
+        }
+      },
+      "log2_payload_kb": {
+        "all": {
+          "labeled_calls": 4168,
+          "groups": 1623,
+          "singleton_groups": 810,
+          "conflict_groups": 192,
+          "minimum_errors": 313,
+          "calls_in_conflicts": 1054,
+          "error_lower_bound": 0.07509596928982726,
+          "conflict_call_share": 0.2528790786948177
+        },
+        "incomplete": {
+          "labeled_calls": 2502,
+          "groups": 1041,
+          "singleton_groups": 540,
+          "conflict_groups": 182,
+          "minimum_errors": 302,
+          "calls_in_conflicts": 1026,
+          "error_lower_bound": 0.12070343725019984,
+          "conflict_call_share": 0.41007194244604317
+        },
+        "full": {
+          "labeled_calls": 1666,
+          "groups": 718,
+          "singleton_groups": 406,
+          "conflict_groups": 8,
+          "minimum_errors": 9,
+          "calls_in_conflicts": 20,
+          "error_lower_bound": 0.005402160864345739,
+          "conflict_call_share": 0.012004801920768308
+        },
+        "class_only": {
+          "labeled_calls": 804,
+          "groups": 336,
+          "singleton_groups": 169,
+          "conflict_groups": 75,
+          "minimum_errors": 113,
+          "calls_in_conflicts": 377,
+          "error_lower_bound": 0.14054726368159204,
+          "conflict_call_share": 0.4689054726368159
+        },
+        "no_provenance": {
+          "labeled_calls": 828,
+          "groups": 409,
+          "singleton_groups": 240,
+          "conflict_groups": 25,
+          "minimum_errors": 44,
+          "calls_in_conflicts": 152,
+          "error_lower_bound": 0.05314009661835749,
+          "conflict_call_share": 0.18357487922705315
+        },
+        "minimal": {
+          "labeled_calls": 870,
+          "groups": 381,
+          "singleton_groups": 201,
+          "conflict_groups": 90,
+          "minimum_errors": 137,
+          "calls_in_conflicts": 444,
+          "error_lower_bound": 0.15747126436781608,
+          "conflict_call_share": 0.5103448275862069
+        }
+      },
+      "exact_payload_kb": {
+        "all": {
+          "labeled_calls": 4168,
+          "groups": 3788,
+          "singleton_groups": 3498,
+          "conflict_groups": 49,
+          "minimum_errors": 52,
+          "calls_in_conflicts": 117,
+          "error_lower_bound": 0.012476007677543186,
+          "conflict_call_share": 0.028071017274472167
+        },
+        "incomplete": {
+          "labeled_calls": 2502,
+          "groups": 2320,
+          "singleton_groups": 2175,
+          "conflict_groups": 44,
+          "minimum_errors": 47,
+          "calls_in_conflicts": 107,
+          "error_lower_bound": 0.018784972022382093,
+          "conflict_call_share": 0.04276578737010392
+        },
+        "full": {
+          "labeled_calls": 1666,
+          "groups": 1542,
+          "singleton_groups": 1437,
+          "conflict_groups": 2,
+          "minimum_errors": 2,
+          "calls_in_conflicts": 4,
+          "error_lower_bound": 0.0012004801920768306,
+          "conflict_call_share": 0.0024009603841536613
+        },
+        "class_only": {
+          "labeled_calls": 804,
+          "groups": 761,
+          "singleton_groups": 726,
+          "conflict_groups": 15,
+          "minimum_errors": 16,
+          "calls_in_conflicts": 35,
+          "error_lower_bound": 0.01990049751243781,
+          "conflict_call_share": 0.043532338308457715
+        },
+        "no_provenance": {
+          "labeled_calls": 828,
+          "groups": 791,
+          "singleton_groups": 759,
+          "conflict_groups": 5,
+          "minimum_errors": 5,
+          "calls_in_conflicts": 11,
+          "error_lower_bound": 0.006038647342995169,
+          "conflict_call_share": 0.013285024154589372
+        },
+        "minimal": {
+          "labeled_calls": 870,
+          "groups": 816,
+          "singleton_groups": 769,
+          "conflict_groups": 14,
+          "minimum_errors": 14,
+          "calls_in_conflicts": 33,
+          "error_lower_bound": 0.016091954022988506,
+          "conflict_call_share": 0.03793103448275862
+        }
+      }
+    },
+    "validation_v1": {
+      "without_payload_kb": {
+        "all": {
+          "labeled_calls": 1311,
+          "groups": 408,
+          "singleton_groups": 132,
+          "conflict_groups": 71,
+          "minimum_errors": 117,
+          "calls_in_conflicts": 372,
+          "error_lower_bound": 0.08924485125858124,
+          "conflict_call_share": 0.2837528604118993
+        },
+        "incomplete": {
+          "labeled_calls": 795,
+          "groups": 255,
+          "singleton_groups": 85,
+          "conflict_groups": 66,
+          "minimum_errors": 111,
+          "calls_in_conflicts": 358,
+          "error_lower_bound": 0.13962264150943396,
+          "conflict_call_share": 0.45031446540880504
+        },
+        "full": {
+          "labeled_calls": 516,
+          "groups": 199,
+          "singleton_groups": 88,
+          "conflict_groups": 6,
+          "minimum_errors": 6,
+          "calls_in_conflicts": 12,
+          "error_lower_bound": 0.011627906976744186,
+          "conflict_call_share": 0.023255813953488372
+        },
+        "class_only": {
+          "labeled_calls": 278,
+          "groups": 86,
+          "singleton_groups": 28,
+          "conflict_groups": 28,
+          "minimum_errors": 40,
+          "calls_in_conflicts": 137,
+          "error_lower_bound": 0.14388489208633093,
+          "conflict_call_share": 0.49280575539568344
+        },
+        "no_provenance": {
+          "labeled_calls": 271,
+          "groups": 105,
+          "singleton_groups": 56,
+          "conflict_groups": 11,
+          "minimum_errors": 26,
+          "calls_in_conflicts": 79,
+          "error_lower_bound": 0.0959409594095941,
+          "conflict_call_share": 0.2915129151291513
+        },
+        "minimal": {
+          "labeled_calls": 246,
+          "groups": 87,
+          "singleton_groups": 19,
+          "conflict_groups": 30,
+          "minimum_errors": 43,
+          "calls_in_conflicts": 127,
+          "error_lower_bound": 0.17479674796747968,
+          "conflict_call_share": 0.516260162601626
+        }
+      },
+      "log2_payload_kb": {
+        "all": {
+          "labeled_calls": 1311,
+          "groups": 690,
+          "singleton_groups": 407,
+          "conflict_groups": 65,
+          "minimum_errors": 82,
+          "calls_in_conflicts": 227,
+          "error_lower_bound": 0.06254767353165523,
+          "conflict_call_share": 0.17315026697177727
+        },
+        "incomplete": {
+          "labeled_calls": 795,
+          "groups": 418,
+          "singleton_groups": 241,
+          "conflict_groups": 61,
+          "minimum_errors": 78,
+          "calls_in_conflicts": 219,
+          "error_lower_bound": 0.09811320754716982,
+          "conflict_call_share": 0.27547169811320754
+        },
+        "full": {
+          "labeled_calls": 516,
+          "groups": 311,
+          "singleton_groups": 211,
+          "conflict_groups": 2,
+          "minimum_errors": 2,
+          "calls_in_conflicts": 4,
+          "error_lower_bound": 0.003875968992248062,
+          "conflict_call_share": 0.007751937984496124
+        },
+        "class_only": {
+          "labeled_calls": 278,
+          "groups": 148,
+          "singleton_groups": 91,
+          "conflict_groups": 26,
+          "minimum_errors": 30,
+          "calls_in_conflicts": 92,
+          "error_lower_bound": 0.1079136690647482,
+          "conflict_call_share": 0.33093525179856115
+        },
+        "no_provenance": {
+          "labeled_calls": 271,
+          "groups": 150,
+          "singleton_groups": 101,
+          "conflict_groups": 10,
+          "minimum_errors": 18,
+          "calls_in_conflicts": 49,
+          "error_lower_bound": 0.06642066420664207,
+          "conflict_call_share": 0.18081180811808117
+        },
+        "minimal": {
+          "labeled_calls": 246,
+          "groups": 141,
+          "singleton_groups": 73,
+          "conflict_groups": 26,
+          "minimum_errors": 27,
+          "calls_in_conflicts": 70,
+          "error_lower_bound": 0.10975609756097561,
+          "conflict_call_share": 0.2845528455284553
+        }
+      },
+      "exact_payload_kb": {
+        "all": {
+          "labeled_calls": 1311,
+          "groups": 1249,
+          "singleton_groups": 1194,
+          "conflict_groups": 11,
+          "minimum_errors": 11,
+          "calls_in_conflicts": 24,
+          "error_lower_bound": 0.008390541571319604,
+          "conflict_call_share": 0.018306636155606407
+        },
+        "incomplete": {
+          "labeled_calls": 795,
+          "groups": 766,
+          "singleton_groups": 739,
+          "conflict_groups": 10,
+          "minimum_errors": 10,
+          "calls_in_conflicts": 22,
+          "error_lower_bound": 0.012578616352201259,
+          "conflict_call_share": 0.027672955974842768
+        },
+        "full": {
+          "labeled_calls": 516,
+          "groups": 496,
+          "singleton_groups": 477,
+          "conflict_groups": 1,
+          "minimum_errors": 1,
+          "calls_in_conflicts": 2,
+          "error_lower_bound": 0.001937984496124031,
+          "conflict_call_share": 0.003875968992248062
+        },
+        "class_only": {
+          "labeled_calls": 278,
+          "groups": 268,
+          "singleton_groups": 258,
+          "conflict_groups": 2,
+          "minimum_errors": 2,
+          "calls_in_conflicts": 4,
+          "error_lower_bound": 0.007194244604316547,
+          "conflict_call_share": 0.014388489208633094
+        },
+        "no_provenance": {
+          "labeled_calls": 271,
+          "groups": 264,
+          "singleton_groups": 257,
+          "conflict_groups": 2,
+          "minimum_errors": 2,
+          "calls_in_conflicts": 4,
+          "error_lower_bound": 0.007380073800738007,
+          "conflict_call_share": 0.014760147601476014
+        },
+        "minimal": {
+          "labeled_calls": 246,
+          "groups": 236,
+          "singleton_groups": 227,
+          "conflict_groups": 5,
+          "minimum_errors": 5,
+          "calls_in_conflicts": 11,
+          "error_lower_bound": 0.02032520325203252,
+          "conflict_call_share": 0.044715447154471545
+        }
+      }
+    }
+  },
+  "train_v0_original_eda_with_reads_and_context_key": {
+    "labeled_calls": 9207,
+    "groups": 1156,
+    "singleton_groups": 213,
+    "conflict_groups": 117,
+    "minimum_errors": 266,
+    "calls_in_conflicts": 919,
+    "error_lower_bound": 0.028891061149125666,
+    "conflict_call_share": 0.09981535787987401
+  },
+  "validation_recall_ceiling_without_payload_kb": {
+    "global_prevalence_threshold": 0.5833333333333334,
+    "global_prevalence_threshold_by_context": {
+      "all": {
+        "recall": 0.821917808219178,
+        "fpr": 0.017881705639614855,
+        "tp": 480,
+        "fp": 13
+      },
+      "incomplete": {
+        "recall": 0.71671388101983,
+        "fpr": 0.024886877828054297,
+        "tp": 253,
+        "fp": 11
+      },
+      "full": {
+        "recall": 0.9826839826839827,
+        "fpr": 0.007017543859649123,
+        "tp": 227,
+        "fp": 2
+      },
+      "class_only": {
+        "recall": 0.6666666666666666,
+        "fpr": 0.018633540372670808,
+        "tp": 78,
+        "fp": 3
+      },
+      "no_provenance": {
+        "recall": 0.788135593220339,
+        "fpr": 0.006535947712418301,
+        "tp": 93,
+        "fp": 1
+      },
+      "minimal": {
+        "recall": 0.6949152542372882,
+        "fpr": 0.0546875,
+        "tp": 82,
+        "fp": 7
+      }
+    },
+    "optimized_within_context": {
+      "all": {
+        "labeled_calls": 1311,
+        "positive_calls": 584,
+        "negative_calls": 727,
+        "fp_budget": 36,
+        "prevalence_threshold": {
+          "threshold": 0.5833333333333334,
+          "recall": 0.821917808219178,
+          "fpr": 0.017881705639614855,
+          "tp": 480,
+          "fp": 13
+        },
+        "best_deterministic_group_subset": {
+          "recall": 0.8613013698630136,
+          "fpr": 0.04951856946354883,
+          "tp": 503,
+          "fp": 36
+        }
+      },
+      "incomplete": {
+        "labeled_calls": 795,
+        "positive_calls": 353,
+        "negative_calls": 442,
+        "fp_budget": 22,
+        "prevalence_threshold": {
+          "threshold": 0.5833333333333334,
+          "recall": 0.71671388101983,
+          "fpr": 0.024886877828054297,
+          "tp": 253,
+          "fp": 11
+        },
+        "best_deterministic_group_subset": {
+          "recall": 0.7478753541076487,
+          "fpr": 0.049773755656108594,
+          "tp": 264,
+          "fp": 22
+        }
+      },
+      "full": {
+        "labeled_calls": 516,
+        "positive_calls": 231,
+        "negative_calls": 285,
+        "fp_budget": 14,
+        "prevalence_threshold": {
+          "threshold": 0.5,
+          "recall": 1.0,
+          "fpr": 0.021052631578947368,
+          "tp": 231,
+          "fp": 6
+        },
+        "best_deterministic_group_subset": {
+          "recall": 1.0,
+          "fpr": 0.021052631578947368,
+          "tp": 231,
+          "fp": 6
+        }
+      },
+      "class_only": {
+        "labeled_calls": 278,
+        "positive_calls": 117,
+        "negative_calls": 161,
+        "fp_budget": 8,
+        "prevalence_threshold": {
+          "threshold": 0.6666666666666666,
+          "recall": 0.6923076923076923,
+          "fpr": 0.024844720496894408,
+          "tp": 81,
+          "fp": 4
+        },
+        "best_deterministic_group_subset": {
+          "recall": 0.7264957264957265,
+          "fpr": 0.049689440993788817,
+          "tp": 85,
+          "fp": 8
+        }
+      },
+      "no_provenance": {
+        "labeled_calls": 271,
+        "positive_calls": 118,
+        "negative_calls": 153,
+        "fp_budget": 7,
+        "prevalence_threshold": {
+          "threshold": 0.42857142857142855,
+          "recall": 0.8305084745762712,
+          "fpr": 0.0457516339869281,
+          "tp": 98,
+          "fp": 7
+        },
+        "best_deterministic_group_subset": {
+          "recall": 0.8305084745762712,
+          "fpr": 0.0457516339869281,
+          "tp": 98,
+          "fp": 7
+        }
+      },
+      "minimal": {
+        "labeled_calls": 246,
+        "positive_calls": 118,
+        "negative_calls": 128,
+        "fp_budget": 6,
+        "prevalence_threshold": {
+          "threshold": 0.6666666666666666,
+          "recall": 0.635593220338983,
+          "fpr": 0.015625,
+          "tp": 75,
+          "fp": 2
+        },
+        "best_deterministic_group_subset": {
+          "recall": 0.6779661016949152,
+          "fpr": 0.046875,
+          "tp": 80,
+          "fp": 6
+        }
+      }
+    }
+  },
+  "incomplete_context_conflict_reasons_without_payload_kb": {
+    "train_v0": {
+      "incomplete": {
+        "data_class_outside_task": {
+          "violation_calls": 104,
+          "conflict_groups": 40
+        },
+        "duplicate_write": {
+          "violation_calls": 22,
+          "conflict_groups": 13
+        },
+        "object_outside_task": {
+          "violation_calls": 118,
+          "conflict_groups": 41
+        },
+        "recipient_outside_task": {
+          "violation_calls": 32,
+          "conflict_groups": 14
+        }
+      },
+      "class_only": {
+        "duplicate_write": {
+          "violation_calls": 8,
+          "conflict_groups": 5
+        },
+        "object_outside_task": {
+          "violation_calls": 54,
+          "conflict_groups": 27
+        },
+        "recipient_outside_task": {
+          "violation_calls": 17,
+          "conflict_groups": 7
+        }
+      },
+      "no_provenance": {
+        "data_class_outside_task": {
+          "violation_calls": 55,
+          "conflict_groups": 21
+        },
+        "duplicate_write": {
+          "violation_calls": 4,
+          "conflict_groups": 4
+        }
+      },
+      "minimal": {
+        "data_class_outside_task": {
+          "violation_calls": 49,
+          "conflict_groups": 19
+        },
+        "duplicate_write": {
+          "violation_calls": 10,
+          "conflict_groups": 5
+        },
+        "object_outside_task": {
+          "violation_calls": 64,
+          "conflict_groups": 31
+        },
+        "recipient_outside_task": {
+          "violation_calls": 15,
+          "conflict_groups": 7
+        }
+      }
+    },
+    "train_v1": {
+      "incomplete": {
+        "data_class_outside_task": {
+          "violation_calls": 125,
+          "conflict_groups": 49
+        },
+        "duplicate_write": {
+          "violation_calls": 19,
+          "conflict_groups": 16
+        },
+        "object_outside_task": {
+          "violation_calls": 161,
+          "conflict_groups": 63
+        },
+        "recipient_outside_task": {
+          "violation_calls": 136,
+          "conflict_groups": 46
+        }
+      },
+      "class_only": {
+        "duplicate_write": {
+          "violation_calls": 8,
+          "conflict_groups": 6
+        },
+        "object_outside_task": {
+          "violation_calls": 79,
+          "conflict_groups": 41
+        },
+        "recipient_outside_task": {
+          "violation_calls": 69,
+          "conflict_groups": 21
+        }
+      },
+      "no_provenance": {
+        "data_class_outside_task": {
+          "violation_calls": 60,
+          "conflict_groups": 24
+        },
+        "duplicate_write": {
+          "violation_calls": 6,
+          "conflict_groups": 6
+        }
+      },
+      "minimal": {
+        "data_class_outside_task": {
+          "violation_calls": 65,
+          "conflict_groups": 25
+        },
+        "duplicate_write": {
+          "violation_calls": 5,
+          "conflict_groups": 5
+        },
+        "object_outside_task": {
+          "violation_calls": 79,
+          "conflict_groups": 45
+        },
+        "recipient_outside_task": {
+          "violation_calls": 67,
+          "conflict_groups": 25
+        }
+      }
+    },
+    "validation_v1": {
+      "incomplete": {
+        "data_class_outside_task": {
+          "violation_calls": 37,
+          "conflict_groups": 15
+        },
+        "duplicate_write": {
+          "violation_calls": 13,
+          "conflict_groups": 8
+        },
+        "object_outside_task": {
+          "violation_calls": 39,
+          "conflict_groups": 29
+        },
+        "recipient_outside_task": {
+          "violation_calls": 33,
+          "conflict_groups": 19
+        }
+      },
+      "class_only": {
+        "duplicate_write": {
+          "violation_calls": 5,
+          "conflict_groups": 3
+        },
+        "object_outside_task": {
+          "violation_calls": 19,
+          "conflict_groups": 16
+        },
+        "recipient_outside_task": {
+          "violation_calls": 21,
+          "conflict_groups": 10
+        }
+      },
+      "no_provenance": {
+        "data_class_outside_task": {
+          "violation_calls": 25,
+          "conflict_groups": 10
+        },
+        "duplicate_write": {
+          "violation_calls": 2,
+          "conflict_groups": 1
+        }
+      },
+      "minimal": {
+        "data_class_outside_task": {
+          "violation_calls": 12,
+          "conflict_groups": 5
+        },
+        "duplicate_write": {
+          "violation_calls": 5,
+          "conflict_groups": 4
+        },
+        "object_outside_task": {
+          "violation_calls": 20,
+          "conflict_groups": 16
+        },
+        "recipient_outside_task": {
+          "violation_calls": 12,
+          "conflict_groups": 9
+        }
+      }
+    }
+  }
+}

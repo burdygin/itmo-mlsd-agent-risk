@@ -302,26 +302,84 @@
   "thresholds": {
     "preliminary": true,
     "fpr_5pct": {
-      "B0": 0.5,
-      "B1": 0.5,
-      "B1+": 0.5,
-      "lr": 0.4368932038834951,
-      "catboost": 0.4528301886792453
-    },
-    "br02_fpr_and_q": {
-      "lr": 0.4368932038834951,
-      "catboost": 0.4528301886792453
-    },
-    "br03_global": {
+      "B0": {
+        "raw": 0.5,
+        "calibrated_equivalent": 0.5
+      },
+      "B1": {
+        "raw": 0.5,
+        "calibrated_equivalent": 0.5
+      },
+      "B1+": {
+        "raw": 0.5,
+        "calibrated_equivalent": 0.5
+      },
       "lr": {
-        "B1": 0.42857142857142855,
-        "B1+": 0.36363636363636365
+        "raw": 0.49780586943808375,
+        "calibrated_equivalent": null
       },
       "catboost": {
-        "B1": 0.4528301886792453,
-        "B1+": 0.4528301886792453
+        "raw": 0.4294307603061191,
+        "calibrated_equivalent": null
+      }
+    },
+    "br02_fpr_and_q": {
+      "lr": {
+        "raw": 0.49780586943808375,
+        "calibrated_equivalent": null
+      },
+      "catboost": {
+        "raw": 0.4294307603061191,
+        "calibrated_equivalent": null
+      }
+    },
+    "br03": {
+      "lr": {
+        "B1": {
+          "incomplete_context": {
+            "raw": 0.407292287475493,
+            "calibrated_equivalent": null
+          },
+          "global_sensitivity": {
+            "raw": 0.3947512572026241,
+            "calibrated_equivalent": null
+          }
+        },
+        "B1+": {
+          "incomplete_context": {
+            "raw": 0.3201699235213139,
+            "calibrated_equivalent": null
+          },
+          "global_sensitivity": {
+            "raw": 0.30841684142046016,
+            "calibrated_equivalent": null
+          }
+        }
+      },
+      "catboost": {
+        "B1": {
+          "incomplete_context": {
+            "raw": 0.4027409742908245,
+            "calibrated_equivalent": null
+          },
+          "global_sensitivity": {
+            "raw": 0.3938926702760369,
+            "calibrated_equivalent": null
+          }
+        },
+        "B1+": {
+          "incomplete_context": {
+            "raw": 0.32707123151245515,
+            "calibrated_equivalent": null
+          },
+          "global_sensitivity": {
+            "raw": 0.3250778298892663,
+            "calibrated_equivalent": null
+          }
+        }
       }
     }
   },
-  "validation_metrics_sha256": "af6b99dcffae0ce169833993fbd78031cbb49d4e9ba27171969cdc557e96d874"
+  "validation_metrics_sha256": "ef9dc431500ccfa144f9509cb7737bc3b9bffa65481bfd00f2141b854ae28f96",
+  "evaluation_protocol": "raw_score_v2"
 }

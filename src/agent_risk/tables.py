@@ -5,7 +5,7 @@ import gzip
 import hashlib
 import io
 import json
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import astuple, fields, is_dataclass
 from pathlib import Path
 from typing import TypeAlias
@@ -47,8 +47,13 @@ def write_rows(path: Path, rows: Sequence[object], row_type: type) -> str:
 
 def read_rows(path: Path) -> list[dict[str, str]]:
     """Read a gzip CSV written by :func:`write_rows`."""
+    return list(iter_rows(path))
+
+
+def iter_rows(path: Path) -> Iterator[dict[str, str]]:
+    """Stream gzip CSV rows when selecting one subset of an older table."""
     with gzip.open(path, "rt", encoding="utf-8", newline="") as fh:
-        return list(csv.DictReader(fh))
+        yield from csv.DictReader(fh)
 
 
 def _flag(value: str) -> bool:

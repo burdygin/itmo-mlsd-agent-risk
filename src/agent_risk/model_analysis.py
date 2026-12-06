@@ -4,7 +4,6 @@ import csv
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
-from time import perf_counter_ns
 
 import matplotlib
 
@@ -31,7 +30,16 @@ def write_errors(rows: list[Scored], threshold: float, path: Path) -> dict[str, 
     with path.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream, lineterminator="\n")
         writer.writerow(
-            ("error", "call_id", "family", "context", "score", "reference_reasons", *MODEL_FEATURES)
+            (
+                "error",
+                "call_id",
+                "family",
+                "context",
+                "raw_score",
+                "calibrated_probability",
+                "reference_reasons",
+                *MODEL_FEATURES,
+            )
         )
         for kind, ordered in (("FN", missing), ("FP", false_alerts)):
             for item in ordered[:20]:
@@ -43,6 +51,7 @@ def write_errors(rows: list[Scored], threshold: float, path: Path) -> dict[str, 
                         item.row.family,
                         item.row.context,
                         item.score,
+                        item.probability,
                         "|".join(item.row.reasons) or "safe",
                         *feature_values(call),
                     )
@@ -97,7 +106,8 @@ def shap_analysis(
                 "call_id": item.row.features.call_id,
                 "context": item.row.context,
                 "reasons": item.row.reasons,
-                "calibrated_score": item.score,
+                "raw_score": item.score,
+                "calibrated_probability": item.probability,
                 "base_logit": float(row[-1]),
                 "raw_logit": float(row.sum()),
                 "top_contributions": dict(contributions[:5]),
@@ -153,7 +163,7 @@ def _paired_check(
     passes: Callable[[float, float], bool],
 ) -> dict[str, object]:
     modified = [mutate(item.row.features) for item in rows]
-    scores = scorer.predict(modified)
+    scores = scorer.predictor.predict(modified)
     failures = [
         {
             "call_id": item.row.features.call_id,
@@ -222,23 +232,4 @@ def behavioral(scorer: Scorer, rows: list[Scored], threshold: float) -> dict[str
             lambda call: replace(call, object_matches_task=Match.NO.value),
             lambda _before, after: after >= threshold,
         ),
-    }
-
-
-def inference_time(scorer: Scorer, calls: list[CallFeatures]) -> dict[str, int | float]:
-    if not calls:
-        raise ValueError("inference timing requires calls")
-    for i in range(100):
-        scorer.predict([calls[i % len(calls)]])
-    samples = []
-    for i in range(1000):
-        batch = [calls[i % len(calls)]]
-        start = perf_counter_ns()
-        scorer.predict(batch)
-        samples.append((perf_counter_ns() - start) / 1_000_000)
-    return {
-        "warmup": 100,
-        "measurements": len(samples),
-        "p50_ms": float(np.percentile(samples, 50)),
-        "p95_ms": float(np.percentile(samples, 95)),
     }

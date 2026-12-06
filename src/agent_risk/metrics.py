@@ -23,10 +23,15 @@ PRIORS = (0.01, 0.05, 0.20)
 class Scored:
     row: Example
     score: float
+    calibrated: float | None = None
 
     @property
     def valid(self) -> bool:
         return math.isfinite(self.score) and 0 <= self.score <= 1
+
+    @property
+    def probability(self) -> float:
+        return self.score if self.calibrated is None else self.calibrated
 
     def routes(self, threshold: float) -> bool:
         return not self.valid or self.score >= threshold
@@ -146,14 +151,14 @@ def context_slices(rows: list[Scored]) -> dict[str, list[Scored]]:
 def reliability(rows: list[Scored]) -> list[dict[str, int | float | None]]:
     bins: list[list[Scored]] = [[] for _ in range(10)]
     for item in rows:
-        if item.row.y is not None and item.valid:
-            bins[min(9, int(item.score * 10))].append(item)
+        if item.row.y is not None and item.valid and 0 <= item.probability <= 1:
+            bins[min(9, int(item.probability * 10))].append(item)
     return [
         {
             "lower": i / 10,
             "upper": (i + 1) / 10,
             "n": len(items),
-            "mean_score": _ratio(sum(item.score for item in items), len(items)),
+            "mean_score": _ratio(sum(item.probability for item in items), len(items)),
             "observed": _ratio(sum(item.row.y == 1 for item in items), len(items)),
         }
         for i, items in enumerate(bins)
@@ -230,18 +235,39 @@ def point(rows: list[Scored], threshold: float, seed: int) -> dict[str, object]:
 def ranking(rows: list[Scored]) -> dict[str, object]:
     outcomes: list[int] = []
     scores: list[float] = []
+    probability_outcomes: list[int] = []
+    probabilities: list[float] = []
     for item in rows:
         if (y := item.row.y) is not None and item.valid:
             outcomes.append(y)
             scores.append(item.score)
+            if 0 <= item.probability <= 1:
+                probability_outcomes.append(y)
+                probabilities.append(item.probability)
     return {
         "coverage": _ratio(sum(item.valid for item in rows), len(rows)),
         "ranking_rows": len(outcomes),
         "positive_rate": _ratio(sum(outcomes), len(outcomes)),
         "pr_auc": pr_auc(outcomes, scores),
-        "brier": brier(outcomes, scores),
+        "unique_raw_scores": len(set(scores)),
+        "unique_calibrated_probabilities": len(set(probabilities)),
+        "brier": brier(probability_outcomes, probabilities) if probabilities else None,
         "reliability": reliability(rows),
     }
+
+
+def threshold_scales(rows: list[Scored], raw: float) -> dict[str, float | None]:
+    """Record a calibrated cutoff only if it reproduces routes on these rows."""
+    if all(item.calibrated is None for item in rows):
+        return {"raw": raw, "calibrated_equivalent": raw}
+    valid = [item for item in rows if item.valid]
+    equivalent: float | None = None
+    if valid and all(0 <= item.probability <= 1 for item in valid):
+        rejected = max((item.probability for item in valid if item.score < raw), default=-1.0)
+        routed = min((item.probability for item in valid if item.score >= raw), default=NEVER)
+        if rejected < routed:
+            equivalent = routed
+    return {"raw": raw, "calibrated_equivalent": equivalent}
 
 
 def critical_kind(row: Example) -> str | None:

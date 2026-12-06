@@ -289,6 +289,7 @@ def train(
     }
     files: dict[str, str] = {}
     linear, raw, params = _linear(data, partitions, config)
+    raw_oof = {"lr": raw}
     cal, oof["lr"], cal_info = _calibrated(raw, data.y, partitions)
     write_manifest(output / "lr.json", {**asdict(linear), "calibration": asdict(cal)})
     files["lr.json"] = sha256(output / "lr.json")
@@ -315,6 +316,7 @@ def train(
         cal, scores, cal_info = _calibrated(raw, data.y, partitions)
         if name == "catboost":
             oof[name] = scores
+            raw_oof[name] = raw
         save_cat(boost.model, output / f"{name}.cbm")
         write_manifest(output / f"{name}.json", {"features": features, "calibration": asdict(cal)})
         for suffix in ("cbm", "json"):
@@ -322,6 +324,7 @@ def train(
             files[filename] = sha256(output / filename)
         metadata[name] = {**params, "calibration": cal_info}
 
+    oof["raw"] = raw_oof
     write_manifest(metrics / "train_oof.json", oof)
     write_manifest(
         output / "manifest.json",

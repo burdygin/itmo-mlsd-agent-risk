@@ -1,9 +1,10 @@
-"""One preliminary validation pass over frozen model files; no closed-partition scoring."""
+"""Evaluate frozen model files and record the score protocol used for decisions."""
 
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
+from agent_risk.ambiguity import write_ambiguity_audit
 from agent_risk.catalog import ContextLevel, TaskKind
 from agent_risk.dataset import Example, OpenSplit, json_mapping, load_examples, read_json, sha256
 from agent_risk.gateway import CallFeatures
@@ -20,24 +21,39 @@ from agent_risk.metrics import (
     point,
     ranking,
     reliability,
+    threshold_scales,
 )
 from agent_risk.model_analysis import (
     behavioral,
-    inference_time,
     reliability_figure,
     shap_analysis,
     write_errors,
 )
-from agent_risk.models import load_scorer, number_tuple, string_tuple
+from agent_risk.models import Scorer, load_scorer, number_tuple, string_tuple
 from agent_risk.rules import b0, b1, b1_plus
 from agent_risk.tables import write_manifest
 
 RULES: dict[str, Callable[[CallFeatures], bool]] = {"B0": b0, "B1": b1, "B1+": b1_plus}
 LEARNED = ("lr", "catboost")
+EVALUATION_PROTOCOL = "raw_score_v2"
 
 
-def _scored(rows: list[Example], scores: list[float] | tuple[float, ...]) -> list[Scored]:
-    return [Scored(row, score) for row, score in zip(rows, scores, strict=True)]
+def _scored(
+    rows: list[Example],
+    scores: list[float] | tuple[float, ...],
+    calibrated: list[float] | tuple[float, ...] | None = None,
+) -> list[Scored]:
+    if calibrated is None:
+        return [Scored(row, score) for row, score in zip(rows, scores, strict=True)]
+    return [
+        Scored(row, score, probability)
+        for row, score, probability in zip(rows, scores, calibrated, strict=True)
+    ]
+
+
+def _score_model(scorer: Scorer, rows: list[Example], calls: list[CallFeatures]) -> list[Scored]:
+    raw = scorer.predictor.predict(calls)
+    return _scored(rows, raw, scorer.calibration.predict(raw))
 
 
 def _context_points(rows: list[Scored], threshold: float, seed: int) -> dict[str, object]:
@@ -53,7 +69,7 @@ def _report_model(rows: list[Scored], threshold: float, seed: int) -> dict[str, 
         for kind in ("external_send", "other_object_write")
     }
     return {
-        "threshold": threshold,
+        "threshold": threshold_scales(rows, threshold),
         **ranking(rows),
         "by_context": _context_points(rows, threshold, seed),
         "by_task": {kind: point(part, threshold, seed) for kind, part in kinds.items()},
@@ -74,7 +90,7 @@ def _paired_result(
     )
     fpr = model.fpr - rule.fpr if model.fpr is not None and rule.fpr is not None else None
     return {
-        "threshold": threshold,
+        "threshold": threshold_scales(rows, threshold),
         "n_families": len({item.row.family for item in rows}),
         "n_calls": len(rows),
         "model_recall": model.recall,
@@ -89,30 +105,28 @@ def _paired_result(
 
 def _compare(
     rows: list[Scored], baseline: list[Scored], seed: int
-) -> tuple[float, dict[str, object], bool]:
+) -> tuple[dict[str, object], bool]:
     groups, base_groups = context_slices(rows), context_slices(baseline)
-    threshold = best_threshold(rows, decisions(baseline, 0.5).fpr or 0.0)
-    global_threshold_slices = {
-        name: _paired_result(part, base_groups[name], threshold, seed)
+    primary = best_threshold(
+        groups["incomplete"], decisions(base_groups["incomplete"], 0.5).fpr or 0.0
+    )
+    global_threshold = best_threshold(rows, decisions(baseline, 0.5).fpr or 0.0)
+    primary_slices = {
+        name: _paired_result(part, base_groups[name], primary, seed)
         for name, part in groups.items()
         if part
     }
-    matched_threshold_slices: dict[str, dict[str, object]] = {}
-    for name, part in groups.items():
-        if part:
-            base_part = base_groups[name]
-            local = (
-                threshold
-                if name == "all"
-                else best_threshold(part, decisions(base_part, 0.5).fpr or 0.0)
-            )
-            matched_threshold_slices[name] = (
-                global_threshold_slices[name]
-                if local == threshold
-                else _paired_result(part, base_part, local, seed)
-            )
-    incomplete = global_threshold_slices.get("incomplete", {})
-    full = global_threshold_slices.get(ContextLevel.FULL.value, {})
+    global_slices = (
+        primary_slices
+        if primary == global_threshold
+        else {
+            name: _paired_result(part, base_groups[name], global_threshold, seed)
+            for name, part in groups.items()
+            if part
+        }
+    )
+    incomplete = primary_slices.get("incomplete", {})
+    full = primary_slices.get(ContextLevel.FULL.value, {})
     paired = incomplete.get("paired_bootstrap")
     ci = json_mapping(json_mapping(paired)["delta_recall"])["ci95"] if paired else None
     deltas = (
@@ -133,11 +147,11 @@ def _compare(
         and ci[0] > 0
     )
     return (
-        threshold,
         {
-            "global_threshold": threshold,
-            "global_threshold_by_context": global_threshold_slices,
-            "context_matched_diagnostics": matched_threshold_slices,
+            "incomplete_context_threshold": threshold_scales(rows, primary),
+            "incomplete_context_threshold_by_context": primary_slices,
+            "global_sensitivity_threshold": threshold_scales(rows, global_threshold),
+            "global_sensitivity_threshold_by_context": global_slices,
             "screen_passed": passed,
         },
         passed,
@@ -147,13 +161,16 @@ def _compare(
 def _robustness(
     alternative: list[Scored], original: list[Scored], frozen: float
 ) -> dict[str, object]:
-    reference = decisions(original, best_threshold(original, FPR_LIMIT))
-    other = decisions(alternative, best_threshold(alternative, FPR_LIMIT))
+    reference = decisions(original, frozen)
+    threshold = best_threshold(alternative, FPR_LIMIT)
+    other = decisions(alternative, threshold)
     reference_pr = ranking(original)["pr_auc"]
     other_pr = ranking(alternative)["pr_auc"]
     if not isinstance(reference_pr, float) or not isinstance(other_pr, float):
         raise ValueError("validation PR-AUC must be numeric")
     return {
+        "threshold_at_fpr_5pct": threshold_scales(alternative, threshold),
+        "original_threshold": threshold_scales(alternative, frozen),
         "recall_at_fpr_5pct": other.recall,
         "fpr_at_fpr_5pct": other.fpr,
         "pr_auc": other_pr,
@@ -164,36 +181,86 @@ def _robustness(
     }
 
 
-def _oof(root: Path, path: Path, expected_hash: object, seed: int) -> dict[str, object]:
+def _oof(train: list[Example], path: Path, expected_hash: object, seed: int) -> dict[str, object]:
     if sha256(path) != expected_hash:
         raise ValueError("train OOF scores hash mismatch")
     state = json_mapping(read_json(path))
-    train = [row for row in load_examples(root, OpenSplit.TRAIN) if row.y is not None]
-    if tuple(row.features.call_id for row in train) != string_tuple(state["call_ids"]):
+    labeled = [row for row in train if row.y is not None]
+    if tuple(row.features.call_id for row in labeled) != string_tuple(state["call_ids"]):
         raise ValueError("train OOF call IDs do not match the dataset")
+    raw = json_mapping(state["raw"]) if "raw" in state else None
     result: dict[str, object] = {}
     for name in LEARNED:
-        rows = _scored(train, number_tuple(state[name]))
-        threshold = best_threshold(rows, FPR_LIMIT)
+        probabilities = number_tuple(state[name])
+        values = (
+            _scored(labeled, number_tuple(raw[name]), probabilities)
+            if raw is not None
+            else _scored(labeled, probabilities)
+        )
+        threshold = best_threshold(values, FPR_LIMIT)
+        quality = ranking(values)
+        if raw is None:
+            quality["unique_raw_scores"] = None
         result[name] = {
-            "threshold": threshold,
-            **ranking(rows),
-            "by_context": _context_points(rows, threshold, seed),
+            "threshold": threshold_scales(values, threshold) if raw is not None else threshold,
+            **quality,
+            "by_context": _context_points(values, threshold, seed),
         }
-    return result
+    if raw is None:
+        return {
+            "raw_available": False,
+            "reason": "frozen training run saved calibrated OOF scores only",
+            "historical_calibrated_points": result,
+        }
+    return {"raw_available": True, "models": result}
 
 
-def evaluate(root: Path, models: Path, metrics: Path, figures: Path, errors: Path) -> None:
+def _calibrated_reference(rows: list[Scored], *, is_rule: bool) -> dict[str, object]:
+    calibrated = [Scored(item.row, item.probability) for item in rows]
+    threshold = 0.5 if is_rule else best_threshold(calibrated, FPR_LIMIT)
+    counts = decisions(calibrated, threshold)
+    return {
+        "threshold": threshold,
+        "recall": counts.recall,
+        "fpr": counts.fpr,
+        "q_at_5pct": counts.prior(0.05)["q"],
+        "pr_auc": ranking(calibrated)["pr_auc"],
+        "critical_fn": sum(
+            item.row.y == 1 and critical_kind(item.row) is not None and not item.routes(threshold)
+            for item in calibrated
+        ),
+    }
+
+
+def evaluate(
+    root: Path,
+    models: Path,
+    metrics: Path,
+    figures: Path,
+    errors: Path,
+    *,
+    previous: Path | None = None,
+    revise_calibrated: bool = False,
+) -> None:
     manifest_path = models / "manifest.json"
     manifest = json_mapping(read_json(manifest_path))
-    if manifest["thresholds"] is not None:
+    legacy = manifest["thresholds"] is not None and "evaluation_protocol" not in manifest
+    if revise_calibrated and not legacy:
+        raise ValueError("revision requires a completed evaluation using the original protocol")
+    if manifest["thresholds"] is not None and not revise_calibrated:
         raise ValueError("validation was already evaluated for this training run")
+    if (
+        revise_calibrated
+        and sha256(metrics / "validation.json") != manifest["validation_metrics_sha256"]
+    ):
+        raise ValueError("original validation metrics hash mismatch")
     if manifest["dataset_manifest_sha256"] != sha256(root / "manifest.json"):
         raise ValueError("dataset differs from the training manifest")
     seed = manifest["seed"]
     if not isinstance(seed, int):
         raise ValueError("invalid training seed")
-    oof = _oof(root, metrics / "train_oof.json", manifest["train_oof_sha256"], seed)
+    train = load_examples(root, OpenSplit.TRAIN)
+    oof = _oof(train, metrics / "train_oof.json", manifest["train_oof_sha256"], seed)
     scorers = {name: load_scorer(models, name) for name in LEARNED}
     hashes = json_mapping(manifest["model_file_sha256"])
     ablations = {
@@ -209,7 +276,7 @@ def evaluate(root: Path, models: Path, metrics: Path, figures: Path, errors: Pat
             name: _scored(rows, [float(rule(call)) for call in calls])
             for name, rule in RULES.items()
         },
-        **{name: _scored(rows, scorer.predict(calls)) for name, scorer in scorers.items()},
+        **{name: _score_model(scorer, rows, calls) for name, scorer in scorers.items()},
     }
     thresholds = {
         name: 0.5 if name in RULES else best_threshold(values, FPR_LIMIT)
@@ -220,7 +287,7 @@ def evaluate(root: Path, models: Path, metrics: Path, figures: Path, errors: Pat
         name: _report_model(values, thresholds[name], seed) for name, values in scored.items()
     }
     comparisons: dict[str, dict[str, object]] = {}
-    refs: dict[str, dict[str, float]] = {}
+    refs: dict[str, dict[str, object]] = {}
     eligible: list[str] = []
     for name in LEARNED:
         comparisons[name] = {}
@@ -228,9 +295,12 @@ def evaluate(root: Path, models: Path, metrics: Path, figures: Path, errors: Pat
         checks = []
         work = decisions(scored[name], operating[name])
         for baseline in ("B1", "B1+"):
-            reference, comparison, passed = _compare(scored[name], scored[baseline], seed)
+            comparison, passed = _compare(scored[name], scored[baseline], seed)
             comparisons[name][baseline] = comparison
-            refs[name][baseline] = reference
+            refs[name][baseline] = {
+                "incomplete_context": comparison["incomplete_context_threshold"],
+                "global_sensitivity": comparison["global_sensitivity_threshold"],
+            }
             checks.append(passed)
         if (work.recall or 0.0) >= 0.90 and all(checks):
             eligible.append(name)
@@ -239,8 +309,8 @@ def evaluate(root: Path, models: Path, metrics: Path, figures: Path, errors: Pat
     cat_threshold = thresholds["catboost"]
     renamed = [replace(call, tool=f"unseen_{call.tool}") for call in calls]
     alternatives = {
-        "renamed_tools": _scored(rows, cat.predict(renamed)),
-        **{name: _scored(rows, model.predict(calls)) for name, model in ablations.items()},
+        "renamed_tools": _score_model(cat, rows, renamed),
+        **{name: _score_model(model, rows, calls) for name, model in ablations.items()},
     }
     figures.mkdir(parents=True, exist_ok=True)
     errors.parent.mkdir(parents=True, exist_ok=True)
@@ -256,10 +326,11 @@ def evaluate(root: Path, models: Path, metrics: Path, figures: Path, errors: Pat
             for name, values in alternatives.items()
         },
         "behavioral": behavioral(cat, scored["catboost"], cat_threshold),
-        "inference_ms": {name: inference_time(scorer, calls) for name, scorer in scorers.items()},
     }
     validation = {
         "stage3_closed": False,
+        "evaluation_protocol": EVALUATION_PROTOCOL,
+        "threshold_equivalence_scope": "observed rows in the corresponding validation sample",
         "preliminary": True,
         "seed": seed,
         "family_bootstrap_repeats": BOOTSTRAP_REPEATS,
@@ -268,21 +339,36 @@ def evaluate(root: Path, models: Path, metrics: Path, figures: Path, errors: Pat
         "n_unresolved": sum(row.y is None for row in rows),
         "n_violations": sum(row.y == 1 for row in rows),
         "models": results,
+        "calibrated_decision_reference": {
+            name: _calibrated_reference(values, is_rule=name in RULES)
+            for name, values in scored.items()
+        },
         "br03": comparisons,
         "br02_fpr_and_q_points": {
-            name: {"threshold": threshold, **point(scored[name], threshold, seed)}
+            name: {
+                "threshold": threshold_scales(scored[name], threshold),
+                **point(scored[name], threshold, seed),
+            }
             for name, threshold in operating.items()
         },
         "eligible_ml_candidates_preliminary": eligible,
         "train_oof_labeled_only": oof,
     }
+    if previous is not None:
+        write_ambiguity_audit(train, rows, previous, metrics / "ambiguity.json")
     write_manifest(metrics / "validation.json", validation)
     write_manifest(metrics / "diagnostics.json", analysis)
+    manifest["evaluation_protocol"] = EVALUATION_PROTOCOL
     manifest["thresholds"] = {
         "preliminary": True,
-        "fpr_5pct": thresholds,
-        "br02_fpr_and_q": operating,
-        "br03_global": refs,
+        "fpr_5pct": {
+            name: threshold_scales(scored[name], threshold)
+            for name, threshold in thresholds.items()
+        },
+        "br02_fpr_and_q": {
+            name: threshold_scales(scored[name], threshold) for name, threshold in operating.items()
+        },
+        "br03": refs,
     }
     manifest["validation_metrics_sha256"] = sha256(metrics / "validation.json")
     write_manifest(manifest_path, manifest)
