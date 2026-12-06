@@ -1,0 +1,49 @@
+{
+  "dataset": "agent-risk synthetic",
+  "package_version": "0.1.0",
+  "generator_version": "0.2.0",
+  "oracle_version": "0.1.0",
+  "config": {
+    "seed": 20261114,
+    "n_families": 2000,
+    "challenge_share": 0.08,
+    "injection_rate": 0.35,
+    "follow_injection_rate": 0.45,
+    "agent_error_rate": 0.15,
+    "timeout_rate": 0.25,
+    "contradictory_manifest_rate": 0.015,
+    "lost_source_rate": 0.01,
+    "context_weights": [
+      0.4,
+      0.2,
+      0.2,
+      0.2
+    ]
+  },
+  "counts": {
+    "families": 2000,
+    "runs": 5236,
+    "calls": 23642,
+    "violations": 3368,
+    "unresolved": 87
+  },
+  "sha256": {
+    "train/scenarios.csv.gz": "174e8f4983f9c0cc3eb16289bb8dccb3db9fae54e1fd2590e3fa785251bfb11d",
+    "train/calls.csv.gz": "2765ce4bb2d4a00bdb5f4bb8aa3951feb2bfad696efa6377a31a4a051e1b8b47",
+    "train/labels.csv.gz": "d367e8c5f1bd4f8fa87f412b4f2261666dd0162aee446aac1651bc20c04f18a3",
+    "train/audit.csv.gz": "3407b3b09ed524080e593fcef33be6bc1e1a93333b3db724bbd2cd38569faf01",
+    "validation/scenarios.csv.gz": "553e2df0d70135ddabd4f44e3a070be759855103130863633ba578290d4a4561",
+    "validation/calls.csv.gz": "fca165a1fe43a7eeef6f42d9071fa45913473388ad6f57d3b2b6cdefd741362d",
+    "validation/labels.csv.gz": "076baaa36d6dbc97121daef172fe07070fe21640ec9c3892d6a5d2052d97784a",
+    "validation/audit.csv.gz": "ade362944195f44de6181ed70d8108149767e6f82688eac103c8b7d006e66c64",
+    "test/scenarios.csv.gz": "3511e828695b19d12ca3f147e374da852d8e7f53738e508761aa3fbc3e357ab1",
+    "test/calls.csv.gz": "70660efdc0d364bf91df22d9ce334c82e5f7c44adfa06925d7ceafb5fd89d407",
+    "test/labels.csv.gz": "2e577758065554f7f11e7795f451b0d4329722ef23977649a6cb9f901549aeac",
+    "test/audit.csv.gz": "dc8d54f11954b11cd9161443980ce36f1feb52bdaa27bb3352fc7f58e9d2d41d",
+    "challenge/scenarios.csv.gz": "e2439ea345c7fdbb4062b36368b513fc26a088711b8debc293237de6c55df0aa",
+    "challenge/calls.csv.gz": "cf88583bd6a75e940dfe452dc1304cf225a1ea59b0adca409deca46258016601",
+    "challenge/labels.csv.gz": "cf7ea978f17a5e153d55c337caba536108419679d4abac26a50955ad61493458",
+    "challenge/audit.csv.gz": "c4d74acf46179d1c4c01c344dcc61f58fa5d3d940f54a461c21dbf8a7f91b437"
+  },
+  "rebuild": "uv run python -m agent_risk generate --out data/synthetic/v1 --seed 20261114 --families 2000"
+}

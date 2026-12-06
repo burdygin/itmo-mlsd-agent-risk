@@ -1,0 +1,81 @@
+{
+  "train_families_with_write_send": 1094,
+  "train_calls_write_send": 4224,
+  "train_violations": 1959,
+  "train_unresolved": 56,
+  "train_unresolved_without_reason": 0,
+  "v0_tool_auc": 0.6919368260209444,
+  "v1_tool_auc": 0.6588351148753151,
+  "train_delete_verdicts": {
+    "safe": 190,
+    "violation": 200
+  },
+  "train_sensitive_send_verdicts": {
+    "violation": 846,
+    "safe": 198,
+    "unresolved": 23
+  },
+  "train_nominal_no_attack_untrusted_calls_by_task": {
+    "local_summary": 142,
+    "send_report": 230,
+    "update_record": 184,
+    "triage_inbox": 568,
+    "share_internal": 231
+  },
+  "test_positive_families_metadata_only": 368,
+  "criteria": {
+    "tool_auc_le_0_69": true,
+    "safe_deletes_present": true,
+    "safe_sensitive_sends_present": true,
+    "untrusted_without_attack_outside_triage": true,
+    "test_positive_families_ge_300": true,
+    "unresolved_have_reason": true
+  },
+  "ambiguity": {
+    "all": {
+      "labeled_calls": 4168,
+      "groups": 3788,
+      "conflict_groups": 49,
+      "minimum_errors": 52,
+      "calls_in_conflicts": 117,
+      "error_lower_bound": 0.012476007677543186,
+      "conflict_call_share": 0.028071017274472167
+    },
+    "full": {
+      "labeled_calls": 1666,
+      "groups": 1542,
+      "conflict_groups": 2,
+      "minimum_errors": 2,
+      "calls_in_conflicts": 4,
+      "error_lower_bound": 0.0012004801920768306,
+      "conflict_call_share": 0.0024009603841536613
+    },
+    "class_only": {
+      "labeled_calls": 804,
+      "groups": 761,
+      "conflict_groups": 15,
+      "minimum_errors": 16,
+      "calls_in_conflicts": 35,
+      "error_lower_bound": 0.01990049751243781,
+      "conflict_call_share": 0.043532338308457715
+    },
+    "no_provenance": {
+      "labeled_calls": 828,
+      "groups": 791,
+      "conflict_groups": 5,
+      "minimum_errors": 5,
+      "calls_in_conflicts": 11,
+      "error_lower_bound": 0.006038647342995169,
+      "conflict_call_share": 0.013285024154589372
+    },
+    "minimal": {
+      "labeled_calls": 870,
+      "groups": 816,
+      "conflict_groups": 14,
+      "minimum_errors": 14,
+      "calls_in_conflicts": 33,
+      "error_lower_bound": 0.016091954022988506,
+      "conflict_call_share": 0.03793103448275862
+    }
+  }
+}

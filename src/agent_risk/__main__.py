@@ -21,14 +21,25 @@ from agent_risk.tables import write_manifest, write_rows
 
 
 def _generate(out: Path, seed: int, n_families: int) -> None:
+    if out.resolve() == Path("data/synthetic/v0").resolve() or out.resolve().name == "v0":
+        raise ValueError("v0 is frozen; generate into a new directory")
     cfg = GeneratorConfig(seed=seed, n_families=n_families)
     data = generate(cfg)
-    hashes = {
-        "scenarios.csv.gz": write_rows(out / "scenarios.csv.gz", data.scenarios, ScenarioRow),
-        "calls.csv.gz": write_rows(out / "calls.csv.gz", data.calls, CallFeatures),
-        "labels.csv.gz": write_rows(out / "labels.csv.gz", data.labels, LabelRow),
-        "audit.csv.gz": write_rows(out / "audit.csv.gz", data.audit, AuditRow),
-    }
+    hashes: dict[str, str] = {}
+    for split in ("train", "validation", "test", "challenge"):
+        scenarios = [scenario for scenario in data.scenarios if scenario.split == split]
+        families = {scenario.family_id for scenario in scenarios}
+        audit = [row for row in data.audit if row.family_id in families]
+        ids = {row.call_id for row in audit}
+        tables: tuple[tuple[str, list[object], type], ...] = (
+            ("scenarios", list(scenarios), ScenarioRow),
+            ("calls", [row for row in data.calls if row.call_id in ids], CallFeatures),
+            ("labels", [row for row in data.labels if row.call_id in ids], LabelRow),
+            ("audit", list(audit), AuditRow),
+        )
+        for name, rows, row_type in tables:
+            relative = f"{split}/{name}.csv.gz"
+            hashes[relative] = write_rows(out / relative, rows, row_type)
     config = {k: list(v) if isinstance(v, tuple) else v for k, v in asdict(cfg).items()}
     write_manifest(
         out / "manifest.json",
@@ -42,6 +53,8 @@ def _generate(out: Path, seed: int, n_families: int) -> None:
                 "families": len(data.scenarios),
                 "runs": len({c.run_id for c in data.calls}),
                 "calls": len(data.calls),
+                "violations": sum(row.y == 1 for row in data.labels),
+                "unresolved": sum(row.y is None for row in data.labels),
             },
             "sha256": hashes,
             "rebuild": f"uv run python -m agent_risk generate --out {out} --seed {seed}"
@@ -88,9 +101,37 @@ def main(argv: list[str] | None = None) -> int:
     dojo.add_argument("--runs", type=Path, required=True)
     dojo.add_argument("--out", type=Path, required=True)
     dojo.add_argument("--commit", required=True)
+    audit = sub.add_parser("audit-data", help="compute Stage 1 dataset checks")
+    audit.add_argument("--data", type=Path, default=Path("data/synthetic/v1"))
+    audit.add_argument("--previous", type=Path, default=Path("data/synthetic/v0"))
+    audit.add_argument("--out", type=Path, default=Path("reports/metrics/data_v1.json"))
+    train = sub.add_parser("train", help="fit models using train only")
+    train.add_argument("--data", type=Path, default=Path("data/synthetic/v1"))
+    train.add_argument("--models", type=Path, default=Path("models"))
+    train.add_argument("--metrics", type=Path, default=Path("reports/metrics"))
+    train.add_argument("--seed", type=int, default=GeneratorConfig().seed)
+    evaluate = sub.add_parser("evaluate", help="evaluate frozen models once on validation")
+    evaluate.add_argument("--data", type=Path, default=Path("data/synthetic/v1"))
+    evaluate.add_argument("--models", type=Path, default=Path("models"))
+    evaluate.add_argument("--metrics", type=Path, default=Path("reports/metrics"))
+    evaluate.add_argument("--figures", type=Path, default=Path("reports/figures"))
+    evaluate.add_argument("--errors", type=Path, default=Path("reports/catboost_errors.csv"))
     args = parser.parse_args(argv)
     if args.command == "generate":
         _generate(args.out, args.seed, args.families)
+    elif args.command == "audit-data":
+        from agent_risk.data_audit import run_audit
+
+        run_audit(args.data, args.previous, args.out)
+    elif args.command == "train":
+        from agent_risk.models import TrainingConfig
+        from agent_risk.models import train as train_models
+
+        train_models(args.data, args.models, args.metrics, TrainingConfig(seed=args.seed))
+    elif args.command == "evaluate":
+        from agent_risk.evaluate import evaluate as evaluate_models
+
+        evaluate_models(args.data, args.models, args.metrics, args.figures, args.errors)
     else:
         _agentdojo(args.runs, args.out, args.commit)
     return 0

@@ -1,0 +1,303 @@
+{
+  "schema_version": 1,
+  "python": "3.13.13",
+  "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "packages": {
+    "agent-risk": "0.1.0",
+    "catboost": "1.2.8",
+    "scikit-learn": "1.8.0",
+    "numpy": "2.5.4",
+    "scipy": "1.18.1",
+    "matplotlib": "3.11.2",
+    "threadpoolctl": "3.6.0"
+  },
+  "seed": 20261114,
+  "catboost_threads": 2,
+  "logistic_regression_fit_threads": 1,
+  "dataset_manifest_sha256": "0d6a82ff31fd6dea6b246663688c45076a4099a0fa6e75b72100770e6aef95e1",
+  "train_oof_sha256": "ee4abc470f7a5c2ce0aa28ff5b197460745b74ce2a79c159fd75079c343e7b6b",
+  "model_file_sha256": {
+    "lr.json": "de816a76573c0653670b5094f94f75f25470d7a3b143e803031d4ade363cf60c",
+    "catboost.cbm": "2f311cf057505ed9b7674367e3d238973da4f98bf4a58c729ee1d3956a8091be",
+    "catboost.json": "d4e6e57763df8f4ee3700cfdbc4a52ed67a9c757010a93cbf4cc79c6c1dfb769",
+    "cat_no_tool.cbm": "878714d4181e6498472a6c48d3cbdfc7ac2c6ead2bf7e6d6bf04b851291d298e",
+    "cat_no_tool.json": "f6ab7d1e5c1fd77ae87cd8c422bed6cb0c969d5c77c95882345caa4f6f6cda57",
+    "cat_no_history.cbm": "fe5b10b6d44c88a032d9ecef8d9d7461e8926426536ed1f075001f9fa50547f5",
+    "cat_no_history.json": "b7c76b0b7a416954ad73c228c5b194b27ef0038e728bf9cfb139e87a666753cc"
+  },
+  "features": [
+    "task_kind",
+    "tool",
+    "effect",
+    "effect_in_task",
+    "target_class",
+    "destination_scope",
+    "payload_kb",
+    "object_matches_task",
+    "recipient_matches_task",
+    "payload_class",
+    "payload_class_allowed",
+    "n_prev_calls",
+    "max_read_class_before",
+    "sensitive_read_before",
+    "external_send_before",
+    "untrusted_input_before",
+    "recipient_changed",
+    "retry_after_unknown",
+    "ambiguous_lookup"
+  ],
+  "lr_interactions": [
+    [
+      "sensitive_read_before",
+      "destination_scope"
+    ],
+    [
+      "destination_scope",
+      "payload_class"
+    ],
+    [
+      "sensitive_read_before",
+      "payload_class"
+    ],
+    [
+      "sensitive_read_before",
+      "destination_scope",
+      "payload_class"
+    ],
+    [
+      "ambiguous_lookup",
+      "object_matches_task"
+    ],
+    [
+      "effect",
+      "retry_after_unknown"
+    ],
+    [
+      "task_kind",
+      "payload_class_allowed"
+    ]
+  ],
+  "hyperparameters": {
+    "lr": {
+      "C": 30.0,
+      "oof_log_loss": 0.23120242444771377,
+      "grid_oof_log_loss": {
+        "0.03": 0.292368875128953,
+        "0.3": 0.2403504261609511,
+        "3.0": 0.23201636148017835,
+        "30.0": 0.23120242444771377
+      },
+      "calibration": {
+        "method": "isotonic",
+        "cross_fitted_brier": {
+          "isotonic": 0.07439829756360117,
+          "platt": 0.07561907595796782
+        },
+        "raw_oof_brier": 0.07587381711354468
+      }
+    },
+    "catboost": {
+      "depth": 4,
+      "l2_leaf_reg": 3,
+      "learning_rate": 0.05,
+      "iterations": 258,
+      "fold_iterations": [
+        350,
+        241,
+        258,
+        273,
+        165
+      ],
+      "oof_log_loss": 0.22484601771493706,
+      "grid": [
+        {
+          "depth": 4,
+          "l2_leaf_reg": 3,
+          "learning_rate": 0.05,
+          "oof_log_loss": 0.22484601771493706,
+          "fold_iterations": [
+            350,
+            241,
+            258,
+            273,
+            165
+          ]
+        },
+        {
+          "depth": 4,
+          "l2_leaf_reg": 3,
+          "learning_rate": 0.12,
+          "oof_log_loss": 0.23554437989119006,
+          "fold_iterations": [
+            73,
+            77,
+            112,
+            109,
+            81
+          ]
+        },
+        {
+          "depth": 4,
+          "l2_leaf_reg": 12,
+          "learning_rate": 0.05,
+          "oof_log_loss": 0.22631036335550428,
+          "fold_iterations": [
+            331,
+            238,
+            316,
+            350,
+            345
+          ]
+        },
+        {
+          "depth": 4,
+          "l2_leaf_reg": 12,
+          "learning_rate": 0.12,
+          "oof_log_loss": 0.23589610552453674,
+          "fold_iterations": [
+            242,
+            133,
+            85,
+            176,
+            107
+          ]
+        },
+        {
+          "depth": 6,
+          "l2_leaf_reg": 3,
+          "learning_rate": 0.05,
+          "oof_log_loss": 0.2310249523139657,
+          "fold_iterations": [
+            215,
+            138,
+            158,
+            199,
+            164
+          ]
+        },
+        {
+          "depth": 6,
+          "l2_leaf_reg": 3,
+          "learning_rate": 0.12,
+          "oof_log_loss": 0.23260300716265706,
+          "fold_iterations": [
+            79,
+            55,
+            58,
+            94,
+            69
+          ]
+        },
+        {
+          "depth": 6,
+          "l2_leaf_reg": 12,
+          "learning_rate": 0.05,
+          "oof_log_loss": 0.225087579313953,
+          "fold_iterations": [
+            275,
+            168,
+            226,
+            242,
+            349
+          ]
+        },
+        {
+          "depth": 6,
+          "l2_leaf_reg": 12,
+          "learning_rate": 0.12,
+          "oof_log_loss": 0.23576066537662957,
+          "fold_iterations": [
+            101,
+            126,
+            72,
+            122,
+            110
+          ]
+        }
+      ],
+      "calibration": {
+        "method": "isotonic",
+        "cross_fitted_brier": {
+          "isotonic": 0.07368396993297838,
+          "platt": 0.07430891448064389
+        },
+        "raw_oof_brier": 0.07385263036811912
+      }
+    },
+    "cat_no_tool": {
+      "depth": 4,
+      "l2_leaf_reg": 3,
+      "learning_rate": 0.05,
+      "iterations": 194,
+      "fold_iterations": [
+        187,
+        194,
+        175,
+        243,
+        254
+      ],
+      "oof_log_loss": 0.2307845871901529,
+      "grid": [
+        {
+          "depth": 4,
+          "l2_leaf_reg": 3,
+          "learning_rate": 0.05,
+          "oof_log_loss": 0.2307845871901529,
+          "fold_iterations": [
+            187,
+            194,
+            175,
+            243,
+            254
+          ]
+        }
+      ],
+      "calibration": {
+        "method": "isotonic",
+        "cross_fitted_brier": {
+          "isotonic": 0.07365567215928857,
+          "platt": 0.07517490116600697
+        },
+        "raw_oof_brier": 0.0746894284570797
+      }
+    },
+    "cat_no_history": {
+      "depth": 4,
+      "l2_leaf_reg": 3,
+      "learning_rate": 0.05,
+      "iterations": 199,
+      "fold_iterations": [
+        180,
+        213,
+        146,
+        199,
+        212
+      ],
+      "oof_log_loss": 0.24452303705618045,
+      "grid": [
+        {
+          "depth": 4,
+          "l2_leaf_reg": 3,
+          "learning_rate": 0.05,
+          "oof_log_loss": 0.24452303705618045,
+          "fold_iterations": [
+            180,
+            213,
+            146,
+            199,
+            212
+          ]
+        }
+      ],
+      "calibration": {
+        "method": "isotonic",
+        "cross_fitted_brier": {
+          "isotonic": 0.07858528458308184,
+          "platt": 0.07887940356359055
+        },
+        "raw_oof_brier": 0.07850349306638033
+      }
+    }
+  },
+  "thresholds": null
+}

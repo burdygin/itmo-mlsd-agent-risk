@@ -1,3 +1,6 @@
 node_modules/
 package-lock.json
 data/
+# Generated JSON has a canonical byte hash.
+models/*.json
+reports/metrics/*.json
