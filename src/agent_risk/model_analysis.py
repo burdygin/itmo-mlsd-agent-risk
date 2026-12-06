@@ -163,7 +163,7 @@ def _paired_check(
     passes: Callable[[float, float], bool],
 ) -> dict[str, object]:
     modified = [mutate(item.row.features) for item in rows]
-    scores = scorer.predictor.predict(modified)
+    scores = scorer.predict_raw(modified)
     failures = [
         {
             "call_id": item.row.features.call_id,

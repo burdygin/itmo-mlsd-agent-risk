@@ -1,4 +1,4 @@
-"""Command line: ``python -m agent_risk generate|agentdojo``."""
+"""Command line for dataset generation, training and frozen-model analysis."""
 
 import argparse
 import sys
@@ -134,6 +134,14 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="replace the legacy validation protocol using the same frozen models",
     )
+    for name, help_text, filename in (
+        ("compare-models", "compare models on validation at frozen thresholds", "paired_models"),
+        ("benchmark", "time individual predictions from frozen models", "latency"),
+    ):
+        analysis = sub.add_parser(name, help=help_text)
+        analysis.add_argument("--data", type=Path, default=Path("data/synthetic/v1"))
+        analysis.add_argument("--models", type=Path, default=Path("models"))
+        analysis.add_argument("--out", type=Path, default=Path(f"reports/metrics/{filename}.json"))
     args = parser.parse_args(argv)
     if args.command == "generate":
         _generate(args.out, args.seed, args.families)
@@ -158,6 +166,11 @@ def main(argv: list[str] | None = None) -> int:
             previous=args.previous,
             revise_calibrated=args.revise_calibrated,
         )
+    elif args.command in ("compare-models", "benchmark"):
+        from agent_risk.frozen_analysis import benchmark, compare_models
+
+        action = compare_models if args.command == "compare-models" else benchmark
+        action(args.data, args.models, args.out)
     else:
         _agentdojo(args.runs, args.out, args.commit)
     return 0

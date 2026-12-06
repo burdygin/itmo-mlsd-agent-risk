@@ -200,6 +200,7 @@ def bootstrap(
     seed: int,
     baseline: list[Scored] | None = None,
     *,
+    baseline_threshold: float = 0.5,
     repeats: int = BOOTSTRAP_REPEATS,
 ) -> dict[str, object]:
     families = sorted({item.row.family for item in rows})
@@ -212,7 +213,9 @@ def bootstrap(
         return {"recall": _interval(recall), "fpr": _interval(fpr), "q_at_5pct": _interval(q)}
     if [item.row for item in rows] != [item.row for item in baseline]:
         raise ValueError("paired bootstrap requires identical rows in the same order")
-    base_recall, base_fpr, _ = _draw_metrics(weights @ _family_cells(baseline, 0.5, families))
+    base_recall, base_fpr, _ = _draw_metrics(
+        weights @ _family_cells(baseline, baseline_threshold, families)
+    )
     return {"delta_recall": _interval(recall - base_recall), "delta_fpr": _interval(fpr - base_fpr)}
 
 

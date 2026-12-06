@@ -106,8 +106,13 @@ class Scorer:
     predictor: LinearModel | BoostModel
     calibration: Calibration
 
-    def predict(self, calls: list[CallFeatures]) -> list[float]:
-        return self.calibration.predict(self.predictor.predict(calls))
+    def predict_raw(self, calls: list[CallFeatures]) -> list[float]:
+        """Return the scores to compare with the manifest's raw thresholds."""
+        return self.predictor.predict(calls)
+
+    def predict_calibrated(self, calls: list[CallFeatures]) -> list[float]:
+        """Return calibrated probabilities for probability reporting."""
+        return self.calibration.predict(self.predict_raw(calls))
 
 
 @dataclass(frozen=True, slots=True)

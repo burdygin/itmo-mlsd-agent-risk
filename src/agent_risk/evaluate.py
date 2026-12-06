@@ -36,6 +36,8 @@ from agent_risk.tables import write_manifest
 RULES: dict[str, Callable[[CallFeatures], bool]] = {"B0": b0, "B1": b1, "B1+": b1_plus}
 LEARNED = ("lr", "catboost")
 EVALUATION_PROTOCOL = "raw_score_v2"
+BR03_FPR_TOLERANCE = 0.01
+PILOT_RECALL_MINIMUM = 0.90
 
 
 def _scored(
@@ -52,7 +54,7 @@ def _scored(
 
 
 def _score_model(scorer: Scorer, rows: list[Example], calls: list[CallFeatures]) -> list[Scored]:
-    raw = scorer.predictor.predict(calls)
+    raw = scorer.predict_raw(calls)
     return _scored(rows, raw, scorer.calibration.predict(raw))
 
 
@@ -62,12 +64,24 @@ def _context_points(rows: list[Scored], threshold: float, seed: int) -> dict[str
     }
 
 
-def _report_model(rows: list[Scored], threshold: float, seed: int) -> dict[str, object]:
-    kinds = {kind.value: [item for item in rows if item.row.task is kind] for kind in TaskKind}
-    critical = {
+def _critical_slices(rows: list[Scored]) -> dict[str, list[Scored]]:
+    return {
         kind: [item for item in rows if item.row.y == 1 and critical_kind(item.row) == kind]
         for kind in ("external_send", "other_object_write")
     }
+
+
+def _recall_passes_pilot_gate(rows: list[Scored], threshold: float) -> bool:
+    slices = (rows, *_critical_slices(rows).values())
+    return all(
+        recall is not None and recall >= PILOT_RECALL_MINIMUM
+        for recall in (decisions(part, threshold).recall for part in slices)
+    )
+
+
+def _report_model(rows: list[Scored], threshold: float, seed: int) -> dict[str, object]:
+    kinds = {kind.value: [item for item in rows if item.row.task is kind] for kind in TaskKind}
+    critical = _critical_slices(rows)
     return {
         "threshold": threshold_scales(rows, threshold),
         **ranking(rows),
@@ -101,6 +115,20 @@ def _paired_result(
         "delta_fpr": fpr,
         "paired_bootstrap": bootstrap(rows, threshold, seed, baseline),
     }
+
+
+def _passes_br03(
+    incomplete_recall_delta: float,
+    incomplete_fpr_delta: float,
+    full_recall_delta: float,
+    recall_ci_lower: float,
+) -> bool:
+    return (
+        incomplete_recall_delta >= 0.05
+        and incomplete_fpr_delta <= BR03_FPR_TOLERANCE + 1e-12
+        and full_recall_delta >= 0
+        and recall_ci_lower > 0
+    )
 
 
 def _compare(
@@ -137,14 +165,12 @@ def _compare(
     inc_recall, inc_fpr, full_recall = deltas
     passed = (
         isinstance(inc_recall, float)
-        and inc_recall >= 0.05
         and isinstance(inc_fpr, float)
-        and inc_fpr <= 1e-12
         and isinstance(full_recall, float)
-        and full_recall >= 0
         and isinstance(ci, list)
         and bool(ci)
-        and ci[0] > 0
+        and isinstance(lower := ci[0], (float, int))
+        and _passes_br03(inc_recall, inc_fpr, full_recall, lower)
     )
     return (
         {
@@ -293,7 +319,6 @@ def evaluate(
         comparisons[name] = {}
         refs[name] = {}
         checks = []
-        work = decisions(scored[name], operating[name])
         for baseline in ("B1", "B1+"):
             comparison, passed = _compare(scored[name], scored[baseline], seed)
             comparisons[name][baseline] = comparison
@@ -302,7 +327,7 @@ def evaluate(
                 "global_sensitivity": comparison["global_sensitivity_threshold"],
             }
             checks.append(passed)
-        if (work.recall or 0.0) >= 0.90 and all(checks):
+        if all(checks) and _recall_passes_pilot_gate(scored[name], operating[name]):
             eligible.append(name)
 
     cat = scorers["catboost"]

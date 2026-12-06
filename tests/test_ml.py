@@ -16,8 +16,15 @@ from agent_risk.dataset import (
     read_json,
 )
 from agent_risk.encoding import Encoder
-from agent_risk.evaluate import evaluate
-from agent_risk.metrics import Scored, best_threshold, decisions, ranking, threshold_scales
+from agent_risk.evaluate import _passes_br03, _recall_passes_pilot_gate, evaluate
+from agent_risk.metrics import (
+    Scored,
+    best_threshold,
+    bootstrap,
+    decisions,
+    ranking,
+    threshold_scales,
+)
 from agent_risk.models import TrainingConfig, load_scorer, train
 from agent_risk.tables import read_rows
 
@@ -142,10 +149,16 @@ def test_training_and_one_evaluation(
     assert all("validation" not in file.parts for file in opened)
     data = load_examples(bench_data, "validation")
     for name in ("lr", "catboost"):
-        scores = load_scorer(models, name).predict([row.features for row in data])
-        assert len(scores) == len(data)
-        assert all(0 <= score <= 1 for score in scores)
+        scorer = load_scorer(models, name)
+        calls = [row.features for row in data]
+        raw = scorer.predict_raw(calls)
+        calibrated = scorer.predict_calibrated(calls)
+        assert len(raw) == len(data)
+        assert all(0 <= score <= 1 for score in raw + calibrated)
+        assert calibrated == scorer.calibration.predict(raw)
     evaluate(bench_data, models, metrics, tmp_path / "figures", tmp_path / "errors.csv")
+    validation = json_mapping(read_json(metrics / "validation.json"))
+    assert json_mapping(validation["train_oof_labeled_only"])["raw_available"] is True
     assert (metrics / "validation.json").is_file()
     opened.clear()
     with pytest.raises(ValueError, match="validation was already evaluated"):
@@ -218,3 +231,40 @@ def test_group_recall_ceiling_can_exceed_prevalence_threshold(bench_data: Path) 
     assert overall["fp_budget"] == 1
     assert json_mapping(overall["prevalence_threshold"])["recall"] == 0
     assert json_mapping(overall["best_deterministic_group_subset"])["recall"] == 0.25
+
+
+@pytest.mark.parametrize(("delta_fpr", "passes"), [(0.006, True), (0.01, True), (0.011, False)])
+def test_br03_accepts_up_to_one_percentage_point_of_extra_fpr(
+    delta_fpr: float, passes: bool
+) -> None:
+    assert _passes_br03(0.06, delta_fpr, 0.0, 0.01) is passes
+
+
+def test_pilot_gate_requires_recall_on_each_critical_slice(bench_data: Path) -> None:
+    positive = next(row for row in load_examples(bench_data, "train") if row.y == 1)
+    external = replace(
+        positive,
+        features=replace(positive.features, destination_scope="external"),
+        reasons=("data_class_outside_task",),
+    )
+    other_object = replace(positive, reasons=("object_outside_task",))
+    ordinary = Scored(replace(positive, reasons=()), 1.0)
+    assert _recall_passes_pilot_gate(
+        [ordinary] * 18 + [Scored(external, 1.0), Scored(other_object, 1.0)], 0.5
+    )
+    for matched, missed in ((external, other_object), (other_object, external)):
+        assert not _recall_passes_pilot_gate(
+            [ordinary] * 18 + [Scored(matched, 1.0), Scored(missed, 0.0)], 0.5
+        )
+
+
+def test_paired_bootstrap_uses_each_models_threshold(bench_data: Path) -> None:
+    data = load_examples(bench_data, "train")
+    positive = next(row for row in data if row.y == 1)
+    negative = next(row for row in data if row.y == 0 and row.family == positive.family)
+    model = [Scored(positive, 0.9), Scored(negative, 0.3)]
+    baseline = [Scored(positive, 0.45), Scored(negative, 0.3)]
+    paired = bootstrap(model, 0.6, 20261114, baseline, baseline_threshold=0.4)
+    assert json_mapping(paired["delta_recall"])["ci95"] == [0.0, 0.0]
+    default = bootstrap(model, 0.6, 20261114, baseline)
+    assert json_mapping(default["delta_recall"])["ci95"] == [1.0, 1.0]
