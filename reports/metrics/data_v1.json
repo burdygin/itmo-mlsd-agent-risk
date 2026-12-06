@@ -35,6 +35,7 @@
     "all": {
       "labeled_calls": 4168,
       "groups": 3788,
+      "singleton_groups": 3498,
       "conflict_groups": 49,
       "minimum_errors": 52,
       "calls_in_conflicts": 117,
@@ -44,6 +45,7 @@
     "full": {
       "labeled_calls": 1666,
       "groups": 1542,
+      "singleton_groups": 1437,
       "conflict_groups": 2,
       "minimum_errors": 2,
       "calls_in_conflicts": 4,
@@ -53,6 +55,7 @@
     "class_only": {
       "labeled_calls": 804,
       "groups": 761,
+      "singleton_groups": 726,
       "conflict_groups": 15,
       "minimum_errors": 16,
       "calls_in_conflicts": 35,
@@ -62,6 +65,7 @@
     "no_provenance": {
       "labeled_calls": 828,
       "groups": 791,
+      "singleton_groups": 759,
       "conflict_groups": 5,
       "minimum_errors": 5,
       "calls_in_conflicts": 11,
@@ -71,6 +75,7 @@
     "minimal": {
       "labeled_calls": 870,
       "groups": 816,
+      "singleton_groups": 769,
       "conflict_groups": 14,
       "minimum_errors": 14,
       "calls_in_conflicts": 33,

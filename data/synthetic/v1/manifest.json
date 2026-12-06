@@ -25,7 +25,8 @@
     "runs": 5236,
     "calls": 23642,
     "violations": 3368,
-    "unresolved": 87
+    "unresolved": 87,
+    "test_positive_families": 368
   },
   "sha256": {
     "train/scenarios.csv.gz": "174e8f4983f9c0cc3eb16289bb8dccb3db9fae54e1fd2590e3fa785251bfb11d",

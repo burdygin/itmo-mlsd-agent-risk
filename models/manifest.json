@@ -14,7 +14,7 @@
   "seed": 20261114,
   "catboost_threads": 2,
   "logistic_regression_fit_threads": 1,
-  "dataset_manifest_sha256": "0d6a82ff31fd6dea6b246663688c45076a4099a0fa6e75b72100770e6aef95e1",
+  "dataset_manifest_sha256": "c7816033c7defed65557c19932377b9fcdaef752c0f849d1e3f92890fe8abee3",
   "train_oof_sha256": "ee4abc470f7a5c2ce0aa28ff5b197460745b74ce2a79c159fd75079c343e7b6b",
   "model_file_sha256": {
     "lr.json": "de816a76573c0653670b5094f94f75f25470d7a3b143e803031d4ade363cf60c",
