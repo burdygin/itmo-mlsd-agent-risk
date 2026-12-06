@@ -19,16 +19,16 @@
 требуют согласования с руководителем. Дизайн не объявляет эту ML-часть требованием
 команды проекта 604.
 
-**Состояние ДЗ2:** собраны пилотный синтетический набор v0 (1 500 семейств сценариев,
-17 453 вызова) и таблицы из открытых трасс AgentDojo, проведён EDA, в дизайне заполнен
-раздел «Этапы решения задачи». Модели ещё не обучались. Основной источник данных —
-собственная синтетика; AgentDojo служит внешней проверкой.
+**Состояние ДЗ3.** На синтетике v1 обучены логистическая регрессия и CatBoost.
+Предварительное сравнение с правилами проведено на validation. Основной источник
+данных — собственная синтетика. Трассы AgentDojo предназначены для внешней проверки.
 
 ## Документы
 
 - [Дизайн системы](docs/ml_system_design_doc.md): цели, требования, scope,
   предпосылки, ML-задача, схемы baseline/MVP, данные и план проверки.
 - [Отчёт EDA](reports/eda.md): состав, качество и выводы по обоим наборам.
+- [Отчёт ДЗ3](reports/models.md) с метриками, сравнениями и разбором ошибок.
 - [Источники](docs/sources.md): условия ДЗ1 и ДЗ2, занятия курса и основания решений.
 
 ## Локальная работа
@@ -36,8 +36,8 @@
 Нужны Git, Node.js 22 или новее, npm, Python 3.11 или новее и `uv`.
 Python-пакет `agent-risk` содержит словарь стенда (`catalog`), скрытое состояние
 (`world`), признаки шлюза (`gateway`), эталон последствий (`oracle`), правила B0/B1/B1+
-(`rules`), генератор синтетики (`synthetic`) и извлечение трасс AgentDojo (`agentdojo`).
-Модели появятся в следующей итерации.
+(`rules`), генератор синтетики (`synthetic`), обучение моделей (`models`),
+оценку (`evaluate`) и извлечение трасс AgentDojo (`agentdojo`).
 
 ```bash
 npm ci
@@ -73,14 +73,12 @@ Pre-commit запускает Ruff и mypy, проверяет YAML/JSON/TOML, �
 ## Данные и EDA
 
 ```bash
-uv run --frozen python -m agent_risk generate --out data/synthetic/v0
 uv sync --locked --group eda
 uv run --frozen --group eda jupyter nbconvert --to notebook --execute --inplace \
   notebooks/01_eda_synthetic.ipynb notebooks/02_eda_agentdojo.ipynb
 ```
 
-Генерация детерминирована: те же seed и версия дают те же байты, хеши лежат
-в `data/synthetic/v0/manifest.json`. Таблицы AgentDojo строятся из трасс репозитория
+Ноутбуки ДЗ2 используют зафиксированный v0 из репозитория. Таблицы AgentDojo строятся из трасс репозитория
 [AgentDojo](https://github.com/ethz-spylab/agentdojo) на коммите `089ed46` (лицензия MIT,
 текст — `data/external/agentdojo/LICENSE-agentdojo.txt`):
 
@@ -94,6 +92,19 @@ uv run --frozen python -m agent_risk agentdojo --runs .cache/agentdojo/runs \
 ```
 
 Рисунки отчёта ноутбуки сохраняют в `reports/figures/`.
+
+## ДЗ3
+
+```bash
+uv run --frozen python -m agent_risk generate --out data/synthetic/v1 --seed 20261114 --families 2000
+uv run --frozen python -m agent_risk audit-data
+uv run --frozen python -m agent_risk train
+uv run --frozen python -m agent_risk evaluate
+```
+
+Генератор пишет gzip CSV по частям разбиения и хеши в манифест v1. Обучение
+использует только train. Команда `evaluate` один раз за запуск обучения фиксирует
+пороги на validation. Результаты лежат в `reports/metrics/` и `models/`.
 
 ## Порядок сдачи
 

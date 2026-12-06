@@ -117,11 +117,14 @@ def reliability_figure(bins: dict[str, list[dict[str, int | float | None]]], pat
             [row["mean_score"] for row in present],
             [row["observed"] for row in present],
             marker="o",
+            linestyle="none" if name.startswith("B") else "-",
             label=name,
         )
         counts = [int(row["n"] or 0) for row in rows]
         bars = counts_ax.bar(np.arange(10) + (index - 2) * 0.16, counts, width=0.15)
-        counts_ax.bar_label(bars, labels=[str(n) if n else "" for n in counts], fontsize=6)
+        counts_ax.bar_label(
+            bars, labels=[str(n) if n else "" for n in counts], rotation=90, padding=2, fontsize=7
+        )
     ax.set(
         xlim=(-0.03, 1.03),
         ylim=(-0.03, 1.03),
@@ -130,7 +133,9 @@ def reliability_figure(bins: dict[str, list[dict[str, int | float | None]]], pat
         title="Надёжность вероятностей · validation",
     )
     ax.legend(ncols=3, loc="upper left")
+    peak = max(int(row["n"] or 0) for rows in bins.values() for row in rows)
     counts_ax.set(
+        ylim=(0.8, max(3 * peak, 1)),
         ylabel="Число вызовов (лог. шкала)",
         xlabel="Интервал score (последний включает 1)",
         yscale="log",
