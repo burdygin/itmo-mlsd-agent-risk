@@ -1,4 +1,4 @@
-"""Stage 1 checks: train features, and a test count from scenarios and labels only."""
+"""Stage 1 checks: train features and aggregate generation metadata."""
 
 import hashlib
 from collections import Counter
@@ -8,8 +8,10 @@ from agent_risk.ambiguity import SizeKey, ambiguity_summary
 from agent_risk.catalog import ContextLevel, Effect, TaskKind
 from agent_risk.dataset import (
     OpenSplit,
+    json_mapping,
     load_examples,
     load_v0_train,
+    read_json,
     verified_table,
 )
 from agent_risk.ml_backend import roc_auc
@@ -46,18 +48,11 @@ def _v0_auc(root: Path) -> float:
 
 
 def _test_positive_families(root: Path) -> int:
-    test = root / "test"
-    families = {
-        row["family_id"] for row in read_rows(test / "scenarios.csv.gz") if row["split"] == "test"
-    }
-    # In this generator a read cannot have y=1, by the oracle contract and generator tests.
-    return len(
-        {
-            row["call_id"].partition("-R")[0]
-            for row in read_rows(test / "labels.csv.gz")
-            if row["y"] == "1" and row["call_id"].partition("-R")[0] in families
-        }
-    )
+    manifest = json_mapping(read_json(root / "manifest.json"))
+    count = json_mapping(manifest["counts"]).get("test_positive_families")
+    if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+        raise ValueError("generate v1 before auditing: test family count missing from manifest")
+    return count
 
 
 def run_audit(root: Path, previous: Path, output: Path) -> None:

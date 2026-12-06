@@ -78,7 +78,21 @@ uv run --frozen --group eda jupyter nbconvert --to notebook --execute --inplace 
   notebooks/01_eda_synthetic.ipynb notebooks/02_eda_agentdojo.ipynb
 ```
 
-Ноутбуки ДЗ2 используют зафиксированный v0 из репозитория. Таблицы AgentDojo строятся из трасс репозитория
+Ноутбуки ДЗ2 используют замороженный v0. SHA-256 таблиц перечислены в
+[манифесте v0](data/synthetic/v0/manifest.json). Генератор 0.2.0 собирает v1.
+Для пересборки v0 используйте код коммита `ab5318d` из ветки `hw_2` в отдельном
+рабочем дереве.
+
+```bash
+git worktree add --detach ../mlsd-hw2 ab5318d
+(
+  cd ../mlsd-hw2
+  uv sync --locked --python 3.13.13
+  uv run --frozen python -m agent_risk generate --out data/synthetic/v0 --seed 20261114 --families 1500
+)
+```
+
+Таблицы AgentDojo строятся из трасс репозитория
 [AgentDojo](https://github.com/ethz-spylab/agentdojo) на коммите `089ed46` (лицензия MIT,
 текст — `data/external/agentdojo/LICENSE-agentdojo.txt`):
 
@@ -96,19 +110,33 @@ uv run --frozen python -m agent_risk agentdojo --runs .cache/agentdojo/runs \
 ## ДЗ3
 
 ```bash
+uv sync --locked --group ml --python 3.13.13
 uv run --frozen python -m agent_risk generate --out data/synthetic/v1 --seed 20261114 --families 2000
 uv run --frozen python -m agent_risk audit-data
 uv run --frozen python -m agent_risk train
 uv run --frozen python -m agent_risk evaluate
 ```
 
-Генератор пишет gzip CSV по частям разбиения и хеши в манифест v1. Обучение
-использует только train. Команда `evaluate` один раз за запуск обучения фиксирует
-пороги на validation. Результаты лежат в `reports/metrics/` и `models/`.
+Генератор записывает gzip CSV по частям и добавляет хеши и агрегат по test
+в манифест. `audit-data` проверяет train и берёт число семейств test с
+нарушением из манифеста. `train` использует train, `evaluate` фиксирует пороги
+по исходному score один раз на validation. Результаты находятся в
+`reports/metrics/` и `models/`.
+
+Четыре команды от генерации до оценки заняли 101,4 с на Apple M3 Pro.
+Обучение с двумя потоками CatBoost заняло 58,0 с. Установка зависимостей
+в замер не входит. При повторном обучении SHA-256 файлов CatBoost `.cbm`
+может отличаться из-за идентификатора модели и времени завершения.
+Деревья, параметры, JSON моделей и калибраторов и метрики validation совпали.
+[Воспроизведение и метрики](reports/models.md#воспроизведение)
+
+p50/p95 одиночного инференса после прогрева составили 0,026/0,039 мс
+для LR и 0,073/0,154 мс для CatBoost. [Замер задержки](reports/models.md#задержка-инференса)
 
 ## Порядок сдачи
 
 Работа по [ДЗ1](https://gist.github.com/pacifikus/47424379293e0874859354ecd130ba13)
 находится в ветке `hw_1`, по [ДЗ2](https://gist.github.com/pacifikus/bada0e4b597852e4bb50512daf451929) —
-в ветке `hw_2`, которая продолжает `hw_1`. PR объединяются в `main` после ревью ментора
+в ветке `hw_2`, которая продолжает `hw_1`. ДЗ3 находится в ветке `hw_3`,
+которая продолжает `hw_2`. PR объединяются в `main` после ревью ментора
 и двух студентов курса.

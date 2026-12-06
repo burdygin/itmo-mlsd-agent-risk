@@ -7,6 +7,7 @@ from pathlib import Path
 
 from agent_risk import __version__
 from agent_risk.agentdojo import DojoCallRow, RunRow, iter_traces, parse_trace
+from agent_risk.catalog import Effect
 from agent_risk.gateway import CallFeatures
 from agent_risk.synthetic import (
     GENERATOR_VERSION,
@@ -25,6 +26,16 @@ def _generate(out: Path, seed: int, n_families: int) -> None:
         raise ValueError("v0 is frozen; generate into a new directory")
     cfg = GeneratorConfig(seed=seed, n_families=n_families)
     data = generate(cfg)
+    test_families = {row.family_id for row in data.scenarios if row.split == "test"}
+    positive_ids = {row.call_id for row in data.labels if row.y == 1}
+    positive_effect_ids = positive_ids.intersection(
+        call.call_id for call in data.calls if call.effect in (Effect.WRITE, Effect.SEND)
+    )
+    test_positive_families = {
+        row.family_id
+        for row in data.audit
+        if row.family_id in test_families and row.call_id in positive_effect_ids
+    }
     hashes: dict[str, str] = {}
     for split in ("train", "validation", "test", "challenge"):
         scenarios = [scenario for scenario in data.scenarios if scenario.split == split]
@@ -55,6 +66,7 @@ def _generate(out: Path, seed: int, n_families: int) -> None:
                 "calls": len(data.calls),
                 "violations": sum(row.y == 1 for row in data.labels),
                 "unresolved": sum(row.y is None for row in data.labels),
+                "test_positive_families": len(test_positive_families),
             },
             "sha256": hashes,
             "rebuild": f"uv run python -m agent_risk generate --out {out} --seed {seed}"

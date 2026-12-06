@@ -5,13 +5,21 @@ from pathlib import Path
 
 import pytest
 
+from agent_risk import data_audit
 from agent_risk.__main__ import main
 from agent_risk.ambiguity import SizeKey, ambiguity_summary, recall_ceiling
-from agent_risk.dataset import MODEL_FEATURES, feature_values, load_examples
+from agent_risk.dataset import (
+    MODEL_FEATURES,
+    feature_values,
+    json_mapping,
+    load_examples,
+    read_json,
+)
 from agent_risk.encoding import Encoder
 from agent_risk.evaluate import evaluate
 from agent_risk.metrics import Scored, best_threshold, decisions, ranking, threshold_scales
 from agent_risk.models import TrainingConfig, load_scorer, train
+from agent_risk.tables import read_rows
 
 ALLOWLIST = {
     "task_kind",
@@ -53,6 +61,23 @@ def test_closed_split_rejected_before_open(
     monkeypatch.setattr(Path, "open", forbidden)
     with pytest.raises(ValueError, match="not a valid OpenSplit"):
         load_examples(bench_data, split)
+
+
+def test_stage1_audit_uses_manifest_for_closed_split_count(
+    bench_data: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def guard(path: Path) -> list[dict[str, str]]:
+        assert {"test", "challenge"}.isdisjoint(path.relative_to(bench_data).parts)
+        return read_rows(path)
+
+    monkeypatch.setattr(data_audit, "read_rows", guard)
+    previous = Path(__file__).resolve().parents[1] / "data/synthetic/v0"
+    output = tmp_path / "audit.json"
+    data_audit.run_audit(bench_data, previous, output)
+    manifest = json_mapping(read_json(bench_data / "manifest.json"))
+    count = json_mapping(manifest["counts"])["test_positive_families"]
+    assert isinstance(count, int) and count > 0
+    assert json_mapping(read_json(output))["test_positive_families_metadata_only"] == count
 
 
 def test_allowlist_matches_gateway_projection(bench_data: Path) -> None:
