@@ -7,6 +7,7 @@ services:
     networks: [evaluation]
   gateway:
     image: agent-risk:hw4
+    pull_policy: never
     command:
       [
         uvicorn,

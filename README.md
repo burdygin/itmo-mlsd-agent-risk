@@ -19,9 +19,9 @@
 требуют согласования с руководителем. Дизайн не объявляет эту ML-часть требованием
 команды проекта 604.
 
-**Состояние ДЗ3.** На синтетике v1 обучены логистическая регрессия и CatBoost.
-Предварительное сравнение с правилами проведено на validation. Основной источник
-данных — собственная синтетика. Трассы AgentDojo предназначены для внешней проверки.
+**Состояние ДЗ4.** Макет шлюза проверяет допуск IAM и запрашивает оценку по HTTP.
+В режиме `shadow` маршрут задаёт B1, а CatBoost оценивает тот же вызов для журнала.
+Обученные в ДЗ3 модели и рабочий порог сохранены.
 
 ## Документы
 
@@ -133,10 +133,41 @@ uv run --frozen python -m agent_risk evaluate
 p50/p95 одиночного инференса после прогрева составили 0,026/0,059 мс
 для LR и 0,077/0,265 мс для CatBoost. [Команда и замер задержки](reports/models.md#задержка-инференса)
 
+## ДЗ4
+
+В первом терминале запустите сидкар, во втором — шлюз:
+
+```bash
+uv sync --frozen --group serve
+uv run --frozen uvicorn agent_risk.serving.risk:create_app --factory --port 8001 --no-access-log
+uv run --frozen uvicorn agent_risk.serving.gateway:create_app --factory --port 8000 --no-access-log
+```
+
+Через Compose оба процесса запускаются командой `docker compose up --build -d`.
+На `127.0.0.1:8000` доступен шлюз. Сидкар доступен из сети Compose.
+
+```bash
+jq '. + {allowed_tools: [.features.tool]}' tests/fixtures/score_request.json \
+  | curl -fsS http://127.0.0.1:8000/v1/tool-calls \
+      -H 'Content-Type: application/json' --data-binary @-
+uv run --frozen pytest
+uv run --frozen python -m agent_risk replay  # при запущенном локальном сидкаре
+```
+
+На CPU-рантайме Colab из распакованного архива коммита:
+
+```bash
+uv sync --frozen --no-default-groups --group ml --group serve --group load --python 3.12
+.venv/bin/python -m agent_risk.serving.benchmark --platform 'Google Colab CPU high-mem'
+```
+
+[Технический отчёт, API и команды для Colab](reports/serving.md)
+
 ## Порядок сдачи
 
 Работа по [ДЗ1](https://gist.github.com/pacifikus/47424379293e0874859354ecd130ba13)
 находится в ветке `hw_1`, по [ДЗ2](https://gist.github.com/pacifikus/bada0e4b597852e4bb50512daf451929) —
 в ветке `hw_2`, которая продолжает `hw_1`. ДЗ3 находится в ветке `hw_3`,
-которая продолжает `hw_2`. PR объединяются в `main` после ревью ментора
+которая продолжает `hw_2`, ДЗ4 — в `hw_4`, которая продолжает `hw_3`.
+PR объединяются в `main` после ревью ментора
 и двух студентов курса.
