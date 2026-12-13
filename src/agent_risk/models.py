@@ -1,8 +1,10 @@
 """Fold-local fitting, OOF calibration and portable model artifacts."""
 
+import hashlib
+import json
 import math
 import platform
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from importlib.metadata import version
 from pathlib import Path
@@ -389,24 +391,30 @@ def string_tuple(value: object) -> tuple[str, ...]:
     return tuple(map(_str, _tuple(value)))
 
 
-def load_scorer(output: Path, name: str) -> Scorer:
+def load_scorer(
+    output: Path, name: str, *, expected_hashes: Mapping[str, str] | None = None
+) -> Scorer:
     if name not in ("lr", *CAT_VARIANTS):
         raise ValueError(f"unknown model: {name}")
     manifest = json_mapping(read_json(output / "manifest.json"))
     hashes = json_mapping(manifest["model_file_sha256"])
+    files: dict[str, bytes] = {}
     for suffix in ("json",) if name == "lr" else ("json", "cbm"):
         filename = f"{name}.{suffix}"
-        if sha256(output / filename) != hashes[filename]:
+        content = (output / filename).read_bytes()
+        digest = hashlib.sha256(content).hexdigest()
+        if digest != hashes[filename] or (
+            expected_hashes is not None and digest != expected_hashes.get(filename)
+        ):
             raise ValueError(f"model hash mismatch: {filename}")
-    state = json_mapping(read_json(output / f"{name}.json"))
+        files[suffix] = content
+    state = json_mapping(json.loads(files["json"]))
     calibration = json_mapping(state["calibration"])
     cal = Calibration(
         _str(calibration["method"]), number_tuple(calibration["x"]), number_tuple(calibration["y"])
     )
     if name != "lr":
-        return Scorer(
-            BoostModel(load_cat(output / f"{name}.cbm"), string_tuple(state["features"])), cal
-        )
+        return Scorer(BoostModel(load_cat(files["cbm"]), string_tuple(state["features"])), cal)
     enc = json_mapping(state["encoder"])
     encoder = Encoder(
         string_tuple(enc["numeric"]),

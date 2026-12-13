@@ -19,17 +19,20 @@
 требуют согласования с руководителем. Дизайн не объявляет эту ML-часть требованием
 команды проекта 604.
 
-**Состояние ДЗ3.** На синтетике v1 обучены логистическая регрессия и CatBoost.
-Предварительное сравнение с правилами проведено на validation. Основной источник
-данных — собственная синтетика. Трассы AgentDojo предназначены для внешней проверки.
+**Состояние ДЗ4.** На синтетике v1 обучены логистическая регрессия и CatBoost (ДЗ3).
+Замороженный CatBoost работает в сервисе оценки рядом с макетом шлюза: шлюз проверяет
+допуск IAM и запрашивает оценку по HTTP. В режиме `shadow` маршрут задаёт B1, а CatBoost
+оценивает тот же вызов для журнала. Нагрузочное тестирование проведено в Colab.
 
 ## Документы
 
 - [Дизайн системы](docs/ml_system_design_doc.md): цели, требования, scope,
-  предпосылки, ML-задача, схемы baseline/MVP, данные, план проверки и раздел 3 «Подготовка пилота».
+  предпосылки, ML-задача, схемы baseline/MVP, данные, план проверки, раздел 3 «Подготовка пилота»
+  и раздел 4 «Внедрение».
 - [Отчёт EDA](reports/eda.md): состав, качество и выводы по обоим наборам.
 - [Отчёт ДЗ3](reports/models.md) с метриками, сравнениями и разбором ошибок.
-- [Источники](docs/sources.md): условия ДЗ1–ДЗ3, занятия курса и основания решений.
+- [Отчёт ДЗ4](reports/serving.md): сервис оценки, макет шлюза, API и нагрузочное тестирование.
+- [Источники](docs/sources.md): условия ДЗ1–ДЗ4, занятия курса и основания решений.
 
 ## Локальная работа
 
@@ -37,7 +40,8 @@
 Python-пакет `agent-risk` содержит словарь стенда (`catalog`), скрытое состояние
 (`world`), признаки шлюза (`gateway`), эталон последствий (`oracle`), правила B0/B1/B1+
 (`rules`), генератор синтетики (`synthetic`), обучение моделей (`models`),
-оценку (`evaluate`) и извлечение трасс AgentDojo (`agentdojo`).
+оценку (`evaluate`), извлечение трасс AgentDojo (`agentdojo`) и сервис оценки с макетом
+шлюза (`serving`).
 
 ```bash
 npm ci
@@ -65,7 +69,8 @@ Ruff проверяет и форматирует Python; mypy проверяе�
 режиме. Для автоформатирования Python: `uv run --frozen ruff format src tests`.
 Pre-commit запускает Ruff и mypy, проверяет YAML/JSON/TOML, окончания строк,
 конфликтные маркеры и крупные файлы. GitHub Actions запускает эти проверки
-и отдельный job с pytest на Python 3.11 и 3.12.
+и отдельный job с pytest на Python 3.11 и 3.12. `docker-smoke` собирает образ и
+проверяет `/readyz` и `/v1/score` внутри контейнера.
 Тесты проверяют метки эталона на контрастных примерах дизайна, скрытие сведений
 при неполном контексте, детерминированность генератора, разбор трасс и правила.
 Зелёные проверки не измеряют качество ML.
@@ -133,10 +138,41 @@ uv run --frozen python -m agent_risk evaluate
 p50/p95 одиночного инференса после прогрева составили 0,026/0,059 мс
 для LR и 0,077/0,265 мс для CatBoost. [Команда и замер задержки](reports/models.md#задержка-инференса)
 
+## ДЗ4
+
+В первом терминале запустите сидкар, во втором — шлюз:
+
+```bash
+uv sync --frozen --group serve
+uv run --frozen uvicorn agent_risk.serving.risk:create_app --factory --port 8001 --no-access-log
+uv run --frozen uvicorn agent_risk.serving.gateway:create_app --factory --port 8000 --no-access-log
+```
+
+Через Compose оба процесса запускаются командой `docker compose up --build -d`.
+На `127.0.0.1:8000` доступен шлюз. Сидкар доступен из сети Compose.
+
+```bash
+jq '. + {allowed_tools: [.features.tool]}' tests/fixtures/score_request.json \
+  | curl -fsS http://127.0.0.1:8000/v1/tool-calls \
+      -H 'Content-Type: application/json' --data-binary @-
+uv run --frozen pytest
+uv run --frozen python -m agent_risk replay  # при запущенном локальном сидкаре
+```
+
+На CPU-рантайме Colab из распакованного архива коммита:
+
+```bash
+uv sync --frozen --no-default-groups --group ml --group serve --group load --python 3.12
+.venv/bin/python -m agent_risk.serving.benchmark --platform 'Google Colab CPU high-mem'
+```
+
+[Технический отчёт, API и команды для Colab](reports/serving.md)
+
 ## Порядок сдачи
 
 Работа по [ДЗ1](https://gist.github.com/pacifikus/47424379293e0874859354ecd130ba13)
 находится в ветке `hw_1`, по [ДЗ2](https://gist.github.com/pacifikus/bada0e4b597852e4bb50512daf451929) —
 в ветке `hw_2`, которая продолжает `hw_1`. ДЗ3 находится в ветке `hw_3`,
-которая продолжает `hw_2`. PR объединяются в `main` после ревью ментора
+которая продолжает `hw_2`, ДЗ4 — в `hw_4`, которая продолжает `hw_3`.
+PR объединяются в `main` после ревью ментора
 и двух студентов курса.

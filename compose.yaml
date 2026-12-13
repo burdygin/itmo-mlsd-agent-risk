@@ -1,0 +1,51 @@
+services:
+  risk:
+    build: .
+    image: agent-risk:hw4
+    restart: on-failure
+    environment:
+      RISK_MODE: ${RISK_MODE:-shadow}
+      RISK_MAX_CONCURRENT_REQUESTS: ${RISK_MAX_CONCURRENT_REQUESTS:-}
+    networks: [evaluation]
+  gateway:
+    image: agent-risk:hw4
+    pull_policy: never
+    restart: on-failure
+    command:
+      [
+        uvicorn,
+        "agent_risk.serving.gateway:create_app",
+        --factory,
+        --host,
+        0.0.0.0,
+        --port,
+        "8000",
+        --no-access-log,
+      ]
+    environment:
+      RISK_URL: http://risk:8001
+      RISK_MODE: ${RISK_MODE:-shadow}
+    depends_on:
+      risk:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks: [default, evaluation]
+    healthcheck:
+      test:
+        [
+          CMD,
+          python,
+          -c,
+          "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/readyz', timeout=1).close()",
+        ]
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    networks: [evaluation, default]
+networks:
+  evaluation:
+    internal: true
