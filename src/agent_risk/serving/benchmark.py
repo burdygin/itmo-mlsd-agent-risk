@@ -406,6 +406,7 @@ def _environment(
     revision: str | None,
     workers: list[int],
     smoke: bool,
+    steady_only: bool,
 ) -> dict[str, object]:
     return {
         "started_utc_plus_3": datetime.now(UTC)
@@ -416,6 +417,7 @@ def _environment(
         "python": sys.version.split()[0],
         "revision": revision,
         "smoke": smoke,
+        "steady_only": steady_only,
         "risk_workers": workers,
         "nproc": _commands("nproc"),
         "lscpu": _commands("lscpu"),
@@ -454,57 +456,70 @@ def main() -> None:
     parser.add_argument("--platform", default="unspecified")
     parser.add_argument("--revision")
     parser.add_argument("--smoke", action="store_true", help="short 10 rps plumbing check")
+    parser.add_argument(
+        "--steady-only", action="store_true", help="only compare the two steady 10 rps paths"
+    )
     args = parser.parse_args()
     out: Path = args.out
     data: Path = args.data
     cpus, quota = _available_cpus()
     effective = min(len(cpus), max(1, int(quota))) if quota is not None else len(cpus)
-    workers = [n for n in (1, 2, 4) if n <= effective and (n == 1 or not args.smoke)]
+    worker_counts = (1,) if args.smoke or args.steady_only else (1, 2, 4)
+    workers = [n for n in worker_counts if n <= effective]
     out.mkdir(parents=True, exist_ok=True)
     _write(
         out / "environment.json",
-        _environment(cpus, quota, data, args.platform, args.revision, workers, args.smoke),
+        _environment(
+            cpus, quota, data, args.platform, args.revision, workers, args.smoke, args.steady_only
+        ),
     )
     print(f"Available CPUs: {cpus}, quota: {quota}, worker counts: {workers}", flush=True)
     summary: dict[str, list[dict[str, object]]] = {}
     with TemporaryDirectory(prefix="load-point-", dir=out) as scratch_dir:
         scratch = Path(scratch_dir)
+        affinity = _affinity(cpus, effective, 1)
+        risk, gateway = _service_pair(1, affinity)
+        try:
+            risk.start()
+            risk.wait_ready()
+            duration = 1.5 if args.smoke else 120
+            direct = Scenario("br06", 10, duration)
+            _write(out / "br06.json", _measure(direct, risk, None, affinity, data, scratch))
+            gateway.start()
+            gateway.wait_ready()
+            steady = Scenario("gateway", 10, duration, gateway=True)
+            _write(out / "gateway.json", _measure(steady, risk, gateway, affinity, data, scratch))
+            if not args.steady_only:
+                failure = (
+                    Scenario("outage", 10, 9, True, 1, 2.5)
+                    if args.smoke
+                    else Scenario("outage", 10, 90, True, 30, 60)
+                )
+                _write(
+                    out / "outage.json", _measure(failure, risk, gateway, affinity, data, scratch)
+                )
+        finally:
+            try:
+                gateway.stop()
+            finally:
+                risk.stop()
+
+        if args.steady_only:
+            return
+        # Overload trials use fresh servers so leftover work cannot enter the steady scenarios.
         for count in workers:
             affinity = _affinity(cpus, effective, count)
-            risk, gateway = _service_pair(count, affinity)
+            risk, _ = _service_pair(count, affinity)
             try:
                 risk.start()
                 risk.wait_ready()
-                if count == 1:
-                    br06 = Scenario("br06", 10, 1.5 if args.smoke else 120)
-                    _write(out / "br06.json", _measure(br06, risk, None, affinity, data, scratch))
                 points = summary[str(count)] = []
                 for rate in (10,) if args.smoke else CAPACITY_RATES:
                     point = Scenario(f"capacity-{count}-{rate}", rate, 1.5 if args.smoke else 30)
                     points.append(_measure(point, risk, None, affinity, data, scratch))
                     _write(out / "capacity.json", summary)
-                if count == 1:
-                    gateway.start()
-                    gateway.wait_ready()
-                    steady = Scenario("gateway", 10, 1.5 if args.smoke else 120, gateway=True)
-                    _write(
-                        out / "gateway.json",
-                        _measure(steady, risk, gateway, affinity, data, scratch),
-                    )
-                    failure = (
-                        Scenario("outage", 10, 9, True, 1, 2.5)
-                        if args.smoke
-                        else Scenario("outage", 10, 90, True, 30, 60)
-                    )
-                    _write(
-                        out / "outage.json",
-                        _measure(failure, risk, gateway, affinity, data, scratch),
-                    )
             finally:
-                try:
-                    gateway.stop()
-                finally:
-                    risk.stop()
+                risk.stop()
 
 
 if __name__ == "__main__":
