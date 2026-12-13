@@ -147,3 +147,21 @@ def test_agentdojo_finds_injection_in_escaped_tool_output(tmp_path: Path) -> Non
         assert not read.injection_seen_before, name
         assert after.injection_seen_before, name
         assert after.effect == Effect.SEND.value
+
+
+def test_v1_partition_files_are_deterministic(tmp_path: Path) -> None:
+    from agent_risk.__main__ import main
+
+    result: list[object] = []
+    for run in ("first", "second"):
+        destination = tmp_path / run
+        assert (
+            main(["generate", "--out", str(destination), "--seed", "20261114", "--families", "80"])
+            == 0
+        )
+        manifest = json.loads((destination / "manifest.json").read_text())
+        assert manifest["generator_version"] == "0.2.0"
+        assert manifest["oracle_version"] == "0.1.0"
+        assert len(manifest["sha256"]) == 16
+        result.append(manifest["sha256"])
+    assert result[0] == result[1]

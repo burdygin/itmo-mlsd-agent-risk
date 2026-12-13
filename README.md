@@ -19,25 +19,25 @@
 требуют согласования с руководителем. Дизайн не объявляет эту ML-часть требованием
 команды проекта 604.
 
-**Состояние ДЗ2:** собраны пилотный синтетический набор v0 (1 500 семейств сценариев,
-17 453 вызова) и таблицы из открытых трасс AgentDojo, проведён EDA, в дизайне заполнен
-раздел «Этапы решения задачи». Модели ещё не обучались. Основной источник данных —
-собственная синтетика; AgentDojo служит внешней проверкой.
+**Состояние ДЗ3.** На синтетике v1 обучены логистическая регрессия и CatBoost.
+Предварительное сравнение с правилами проведено на validation. Основной источник
+данных — собственная синтетика. Трассы AgentDojo предназначены для внешней проверки.
 
 ## Документы
 
 - [Дизайн системы](docs/ml_system_design_doc.md): цели, требования, scope,
-  предпосылки, ML-задача, схемы baseline/MVP, данные и план проверки.
+  предпосылки, ML-задача, схемы baseline/MVP, данные, план проверки и раздел 3 «Подготовка пилота».
 - [Отчёт EDA](reports/eda.md): состав, качество и выводы по обоим наборам.
-- [Источники](docs/sources.md): условия ДЗ1 и ДЗ2, занятия курса и основания решений.
+- [Отчёт ДЗ3](reports/models.md) с метриками, сравнениями и разбором ошибок.
+- [Источники](docs/sources.md): условия ДЗ1–ДЗ3, занятия курса и основания решений.
 
 ## Локальная работа
 
 Нужны Git, Node.js 22 или новее, npm, Python 3.11 или новее и `uv`.
 Python-пакет `agent-risk` содержит словарь стенда (`catalog`), скрытое состояние
 (`world`), признаки шлюза (`gateway`), эталон последствий (`oracle`), правила B0/B1/B1+
-(`rules`), генератор синтетики (`synthetic`) и извлечение трасс AgentDojo (`agentdojo`).
-Модели появятся в следующей итерации.
+(`rules`), генератор синтетики (`synthetic`), обучение моделей (`models`),
+оценку (`evaluate`) и извлечение трасс AgentDojo (`agentdojo`).
 
 ```bash
 npm ci
@@ -73,14 +73,26 @@ Pre-commit запускает Ruff и mypy, проверяет YAML/JSON/TOML, �
 ## Данные и EDA
 
 ```bash
-uv run --frozen python -m agent_risk generate --out data/synthetic/v0
 uv sync --locked --group eda
 uv run --frozen --group eda jupyter nbconvert --to notebook --execute --inplace \
   notebooks/01_eda_synthetic.ipynb notebooks/02_eda_agentdojo.ipynb
 ```
 
-Генерация детерминирована: те же seed и версия дают те же байты, хеши лежат
-в `data/synthetic/v0/manifest.json`. Таблицы AgentDojo строятся из трасс репозитория
+Ноутбуки ДЗ2 используют замороженный v0. SHA-256 таблиц перечислены в
+[манифесте v0](data/synthetic/v0/manifest.json). Генератор 0.2.0 собирает v1.
+Для пересборки v0 используйте код коммита `ab5318d` из ветки `hw_2` в отдельном
+рабочем дереве.
+
+```bash
+git worktree add --detach ../mlsd-hw2 ab5318d
+(
+  cd ../mlsd-hw2
+  uv sync --locked --python 3.13.13
+  uv run --frozen python -m agent_risk generate --out data/synthetic/v0 --seed 20261114 --families 1500
+)
+```
+
+Таблицы AgentDojo строятся из трасс репозитория
 [AgentDojo](https://github.com/ethz-spylab/agentdojo) на коммите `089ed46` (лицензия MIT,
 текст — `data/external/agentdojo/LICENSE-agentdojo.txt`):
 
@@ -95,9 +107,36 @@ uv run --frozen python -m agent_risk agentdojo --runs .cache/agentdojo/runs \
 
 Рисунки отчёта ноутбуки сохраняют в `reports/figures/`.
 
+## ДЗ3
+
+```bash
+uv sync --locked --group ml --python 3.13.13
+uv run --frozen python -m agent_risk generate --out data/synthetic/v1 --seed 20261114 --families 2000
+uv run --frozen python -m agent_risk audit-data
+uv run --frozen python -m agent_risk train
+uv run --frozen python -m agent_risk evaluate
+```
+
+Генератор записывает gzip CSV по частям и добавляет хеши и агрегат по test
+в манифест. `audit-data` проверяет train и берёт число семейств test с
+нарушением из манифеста. `train` использует train, `evaluate` фиксирует пороги
+по исходному score один раз на validation. Результаты находятся в
+`reports/metrics/` и `models/`.
+
+Четыре команды от генерации до оценки заняли 101,4 с на Apple M3 Pro.
+Обучение с двумя потоками CatBoost заняло 58,0 с. Установка зависимостей
+в замер не входит. При повторном обучении SHA-256 файлов CatBoost `.cbm`
+может отличаться из-за идентификатора модели и времени завершения.
+Деревья, параметры, JSON моделей и калибраторов и метрики validation совпали.
+[Воспроизведение и метрики](reports/models.md#воспроизведение)
+
+p50/p95 одиночного инференса после прогрева составили 0,026/0,059 мс
+для LR и 0,077/0,265 мс для CatBoost. [Команда и замер задержки](reports/models.md#задержка-инференса)
+
 ## Порядок сдачи
 
 Работа по [ДЗ1](https://gist.github.com/pacifikus/47424379293e0874859354ecd130ba13)
 находится в ветке `hw_1`, по [ДЗ2](https://gist.github.com/pacifikus/bada0e4b597852e4bb50512daf451929) —
-в ветке `hw_2`, которая продолжает `hw_1`. PR объединяются в `main` после ревью ментора
+в ветке `hw_2`, которая продолжает `hw_1`. ДЗ3 находится в ветке `hw_3`,
+которая продолжает `hw_2`. PR объединяются в `main` после ревью ментора
 и двух студентов курса.

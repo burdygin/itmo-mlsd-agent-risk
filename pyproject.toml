@@ -22,6 +22,16 @@ eda = [
   "nbconvert==7.17.2",
   "pandas==3.1.1",
 ]
+ml = [
+  "catboost==1.2.8",
+  "matplotlib==3.11.2",
+  "numpy==2.4.6; python_version < '3.12'",
+  "numpy==2.5.4; python_version >= '3.12'",
+  "scikit-learn==1.8.0",
+  "threadpoolctl==3.6.0",
+]
+[tool.uv]
+default-groups = ["dev", "ml"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/agent_risk"]
@@ -41,6 +51,11 @@ strict = true
 warn_unreachable = true
 disallow_any_explicit = true
 disallow_any_unimported = true
+
+# These libraries do not ship usable stubs. The only imports are in the typed ML boundary.
+[[tool.mypy.overrides]]
+module = ["catboost", "sklearn.*", "threadpoolctl"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
