@@ -14,6 +14,7 @@ from matplotlib.ticker import ScalarFormatter
 from agent_risk.dataset import json_mapping, read_json
 from agent_risk.serving.benchmark import TIMELINE
 from agent_risk.serving.contracts import Route
+from agent_risk.serving.load_client import SECONDS
 
 COLORS = ("#006c9e", "#c2571a", "#5b4b91")
 MARKERS = ("o", "s", "^")
@@ -148,13 +149,60 @@ def _outage(data: Path, out: Path) -> None:
     plt.close(fig)
 
 
+def _overload(data: Path, out: Path) -> None:
+    fig, panels = plt.subplots(
+        2, 1, figsize=(9.5, 6.0), sharex=True, sharey=True, layout="constrained"
+    )
+    for ax, name in zip(panels, ("unlimited", "limited"), strict=True):
+        point = json_mapping(read_json(data / f"overload_{name}.json"))
+        phases = json_mapping(point["phases"])
+        before, burst, after = (
+            SECONDS.validate_python(json_mapping(phases[key])["seconds"])
+            for key in ("before", "burst", "after")
+        )
+        buckets = [*before, *burst, *after]
+        ax.axvspan(len(before), len(before) + len(burst), color="#e8e9ec", label="Перегрузка")
+        for key, color, label in zip(
+            ("successful", "hold", "without_route"),
+            COLORS,
+            ("Штатный маршрут", "hold и типизированные отказы", "Без маршрута"),
+            strict=True,
+        ):
+            ax.stairs(
+                [getattr(b, key) for b in buckets],
+                range(len(buckets) + 1),
+                color=color,
+                label=label,
+                linewidth=1.4,
+            )
+        ax.set_title(
+            "Без лимита"
+            if name == "unlimited"
+            else f"Лимит {point['max_concurrent_requests']} на воркер"
+        )
+        ax.set_yscale("symlog", base=2, linthresh=10)
+        ax.set_yticks([0, 5, 10, 25, 50, 100, 200, 400, 800])
+        ax.yaxis.set_major_formatter(ScalarFormatter())
+        ax.set_ylabel("Запросов за секунду")
+        ax.set_xlim(0, len(buckets))
+        ax.grid(axis="y", alpha=0.25)
+    panels[-1].set_xlabel("Секунда запланированного прихода")
+    panels[-1].legend(frameon=False, ncol=2, loc="upper center", bbox_to_anchor=(0.5, -0.27))
+    fig.savefig(out / "load_overload.png", dpi=160)
+    plt.close(fig)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=Path("reports/metrics/load"))
     parser.add_argument("--out", type=Path, default=Path("reports/figures"))
+    parser.add_argument("--overload-only", action="store_true")
     args = parser.parse_args()
     out: Path = args.out
     out.mkdir(parents=True, exist_ok=True)
+    if args.overload_only:
+        _overload(args.data, out)
+        return
     _capacity(args.data, out)
     _outage(args.data, out)
 
