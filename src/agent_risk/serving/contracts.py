@@ -15,7 +15,7 @@ from agent_risk.catalog import TOOLS, ContextLevel, DataClass, Effect, Scope, Ta
 from agent_risk.gateway import NOT_APPLICABLE, UNKNOWN_CLASS, CallFeatures, Match
 
 SCHEMA_VERSION: Final = 1
-RESPONSE_VERSION: Final = 1
+RESPONSE_VERSION: Final = 2
 BODY_LIMIT: Final = 64 * 1024
 ID_PATTERN = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
 FEATURE_FIELDS = frozenset(field.name for field in fields(CallFeatures))
@@ -37,8 +37,10 @@ class Reason(StrEnum):
     UNKNOWN_TOOL = "unknown_tool"
     UNKNOWN_SCHEMA = "unknown_schema"
     BODY_TOO_LARGE = "body_too_large"
+    UNSEEN_CATEGORY = "unseen_category"
     MODEL_NOT_READY = "model_not_ready"
     INVALID_SCORE = "invalid_score"
+    OVERLOADED = "overloaded"
     IAM_DENIED = "iam_denied"
     TIMEOUT = "timeout"
     NETWORK_ERROR = "network_error"
@@ -46,6 +48,19 @@ class Reason(StrEnum):
     INVALID_RESPONSE = "invalid_response"
     UNKNOWN_RESPONSE_VERSION = "unknown_response_version"
     CIRCUIT_OPEN = "circuit_open"
+
+
+ModelRefusalReason = Literal[Reason.UNSEEN_CATEGORY, Reason.MODEL_NOT_READY, Reason.INVALID_SCORE]
+SCORE_REFUSAL_HTTP: Final = {
+    Reason.INVALID_INPUT: 422,
+    Reason.UNKNOWN_TOOL: 422,
+    Reason.UNKNOWN_SCHEMA: 422,
+    Reason.BODY_TOO_LARGE: 413,
+    Reason.UNSEEN_CATEGORY: 422,
+    Reason.MODEL_NOT_READY: 503,
+    Reason.INVALID_SCORE: 502,
+    Reason.OVERLOADED: 503,
+}
 
 
 class Mode(StrEnum):
@@ -58,7 +73,7 @@ class ModelStatus(StrEnum):
     SCORED = "scored"
     DISABLED = "disabled"
     SKIPPED_READ = "skipped_read"
-    UNAVAILABLE = "unavailable"
+    REFUSED = "refused"
     NOT_RUN = "not_run"
 
 
@@ -128,9 +143,17 @@ class ModelDecision(WireModel):
 
 
 class NoModelDecision(WireModel):
-    status: Literal[
-        ModelStatus.DISABLED, ModelStatus.SKIPPED_READ, ModelStatus.UNAVAILABLE, ModelStatus.NOT_RUN
-    ]
+    status: Literal[ModelStatus.DISABLED, ModelStatus.SKIPPED_READ, ModelStatus.NOT_RUN]
+
+
+class ModelRefusal(WireModel):
+    status: Literal[ModelStatus.REFUSED] = ModelStatus.REFUSED
+    reason: ModelRefusalReason
+
+
+ModelOutcome = Annotated[
+    ModelDecision | NoModelDecision | ModelRefusal, Field(discriminator="status")
+]
 
 
 class Timing(WireModel):
@@ -144,7 +167,7 @@ class ScoreReply(WireModel):
     route: Route
     versions: Versions
     b1: RulesDecision | None = None
-    catboost: Annotated[ModelDecision | NoModelDecision, Field(discriminator="status")]
+    catboost: ModelOutcome
     refusal: Reason | None = None
     timing: Timing
 
@@ -155,6 +178,10 @@ class ScoreReply(WireModel):
                 raise ValueError("invalid refusal")
             if isinstance(self.catboost, ModelDecision):
                 raise ValueError("refusal includes a model score")
+            if isinstance(self.catboost, ModelRefusal) and (
+                self.versions.mode is not Mode.ACTIVE or self.refusal is not self.catboost.reason
+            ):
+                raise ValueError("invalid model refusal")
         elif self.status == "read_without_score":
             expected = (
                 ModelStatus.DISABLED
@@ -176,14 +203,16 @@ class ScoreReply(WireModel):
             if self.versions.mode is Mode.RULES_ONLY:
                 if self.catboost.status is not ModelStatus.DISABLED:
                     raise ValueError("model should be disabled")
-            else:
-                if not isinstance(self.catboost, ModelDecision):
-                    raise ValueError("missing model decision")
+            elif isinstance(self.catboost, ModelDecision):
                 model = self.catboost
                 if model.decision is not Decision.at_threshold(model.raw_score, model.threshold):
                     raise ValueError("invalid model decision")
                 if self.versions.mode is Mode.ACTIVE:
                     decision = model.decision
+            elif self.versions.mode is not Mode.SHADOW or not isinstance(
+                self.catboost, ModelRefusal
+            ):
+                raise ValueError("missing model decision")
             if self.route is not decision.route:
                 raise ValueError("route disagrees with active evaluator")
         if self.status != "refused" and (self.refusal is not None or self.request_id is None):
@@ -204,16 +233,22 @@ class Refusal(ValueError):
         self.reason = reason
 
 
+class ModelFailure(Refusal):
+    def __init__(self, reason: ModelRefusalReason) -> None:
+        super().__init__(reason)
+        self.model_reason = reason
+
+
 @dataclass(frozen=True, slots=True)
 class ValidatedFeatures:
-    """Catalog-checked gateway row, with training support checked in model modes."""
+    """Gateway row checked against the input schema and catalog."""
 
     call: CallFeatures
     effect: Effect
     context: ContextLevel
 
 
-def validate_features(request: ScoreRequest, mode: Mode) -> ValidatedFeatures:
+def validate_features(request: ScoreRequest) -> ValidatedFeatures:
     if request.schema_version != SCHEMA_VERSION:
         raise Refusal(Reason.UNKNOWN_SCHEMA)
     call = request.features
@@ -244,13 +279,6 @@ def validate_features(request: ScoreRequest, mode: Mode) -> ValidatedFeatures:
         or not ID_PATTERN.fullmatch(call.call_id)
         or not 0 <= call.payload_kb <= 2**32
         or not 0 <= call.n_prev_calls <= 2**31 - 1
-    ):
-        raise Refusal(Reason.INVALID_INPUT)
-    # The frozen v1 training writes/sends cover the other catalog values.
-    if (
-        mode is not Mode.RULES_ONLY
-        and tool.effect is not Effect.READ
-        and (call.target_class == DataClass.PUBLIC or call.max_read_class_before == "none")
     ):
         raise Refusal(Reason.INVALID_INPUT)
     return ValidatedFeatures(call, tool.effect, context)

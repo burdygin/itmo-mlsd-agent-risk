@@ -10,7 +10,14 @@ from typing import Literal
 from prometheus_client import CollectorRegistry, Counter, Histogram
 
 from agent_risk.gateway import CallFeatures, Match
-from agent_risk.serving.contracts import ID_PATTERN, GatewayReply, ModelDecision, ScoreReply
+from agent_risk.serving.contracts import (
+    ID_PATTERN,
+    GatewayReply,
+    Mode,
+    ModelDecision,
+    ModelRefusal,
+    ScoreReply,
+)
 
 AuditSink = Callable[[str], None]
 
@@ -52,6 +59,7 @@ def emit_decision(
                 "versions": score.versions.model_dump(mode="json") if score else None,
                 "b1_score": b1.score if b1 else None,
                 "model_status": model.status.value if model else None,
+                "model_refusal": model.reason.value if isinstance(model, ModelRefusal) else None,
                 "raw_score": model.raw_score if isinstance(model, ModelDecision) else None,
                 "calibrated_probability": (
                     model.calibrated_probability if isinstance(model, ModelDecision) else None
@@ -71,6 +79,12 @@ class RiskMetrics:
         )
         self.refusals = Counter(
             "risk_refusals", "Refusals by reason", ("reason",), registry=self.registry
+        )
+        self.shadow_refusals = Counter(
+            "risk_shadow_refusals",
+            "CatBoost refusals in shadow mode",
+            ("reason",),
+            registry=self.registry,
         )
         self.latency = Histogram(
             "risk_latency_seconds",
@@ -110,6 +124,8 @@ class RiskMetrics:
         self.requests.labels(reply.status, reply.route).inc()
         if reply.refusal is not None:
             self.refusals.labels(reply.refusal).inc()
+        if reply.versions.mode is Mode.SHADOW and isinstance(reply.catboost, ModelRefusal):
+            self.shadow_refusals.labels(reply.catboost.reason).inc()
         self.latency.labels("validation").observe(reply.timing.validation_ms / 1000)
         if reply.timing.inference_ms > 0:
             self.latency.labels("inference").observe(reply.timing.inference_ms / 1000)

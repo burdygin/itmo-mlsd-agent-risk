@@ -17,6 +17,7 @@ from agent_risk.serving.contracts import (
     BODY_LIMIT,
     RESPONSE_VERSION,
     SCHEMA_VERSION,
+    SCORE_REFUSAL_HTTP,
     Body,
     GatewayReply,
     ModelDecision,
@@ -36,6 +37,7 @@ _CLIENT_REFUSALS = frozenset(
         Reason.INVALID_INPUT,
         Reason.UNKNOWN_SCHEMA,
         Reason.UNKNOWN_TOOL,
+        Reason.UNSEEN_CATEGORY,
     }
 )
 
@@ -83,14 +85,14 @@ async def _get_score(
                 content=request.model_dump_json(),
                 headers={"Content-Type": "application/json", "X-Request-ID": request.request_id},
             ) as response:
-                if response.status_code not in (200, 413, 422, 502, 503):
+                status = response.status_code
+                if status != 200 and status not in SCORE_REFUSAL_HTTP.values():
                     raise Refusal(Reason.SERVICE_ERROR)
                 data = bytearray()
                 async for chunk in response.aiter_bytes():
                     if len(data) + len(chunk) > BODY_LIMIT:
                         raise Refusal(Reason.INVALID_RESPONSE)
                     data.extend(chunk)
-                succeeded = response.is_success
     except (TimeoutError, httpx.TimeoutException) as error:
         raise Refusal(Reason.TIMEOUT) from error
     except httpx.DecodingError as error:
@@ -114,11 +116,10 @@ async def _get_score(
         or versions != config.versions(versions.mode)
     ):
         raise Refusal(Reason.UNKNOWN_RESPONSE_VERSION)
-    if scored.request_id != request.request_id or succeeded == (scored.status == "refused"):
+    expected_status = 200 if scored.refusal is None else SCORE_REFUSAL_HTTP.get(scored.refusal)
+    if scored.request_id != request.request_id or status != expected_status:
         raise Refusal(Reason.INVALID_RESPONSE)
     if scored.refusal is not None:
-        if scored.refusal not in _CLIENT_REFUSALS | {Reason.MODEL_NOT_READY, Reason.INVALID_SCORE}:
-            raise Refusal(Reason.INVALID_RESPONSE)
         return scored
     tool = TOOLS.get(request.features.tool)
     if (

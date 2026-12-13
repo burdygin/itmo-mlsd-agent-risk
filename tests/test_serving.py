@@ -6,12 +6,14 @@ import shutil
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import replace
 from pathlib import Path
+from threading import Event
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from agent_risk.dataset import json_mapping, read_json
+from agent_risk.gateway import CallFeatures
 from agent_risk.models import Scorer
 from agent_risk.serving.config import GatewayConfig, RiskConfig, read_config
 from agent_risk.serving.contracts import (
@@ -20,7 +22,9 @@ from agent_risk.serving.contracts import (
     GatewayReply,
     Mode,
     ModelDecision,
+    ModelRefusal,
     ModelStatus,
+    NoModelDecision,
     Reason,
     Route,
     RulesDecision,
@@ -183,8 +187,6 @@ def test_read_is_not_scored(config: RiskConfig, sample: ScoreRequest, tmp_path: 
         ("payload_kb", "1", Reason.INVALID_INPUT),
         ("n_prev_calls", True, Reason.INVALID_INPUT),
         ("n_prev_calls", 2**31, Reason.INVALID_INPUT),
-        ("max_read_class_before", "none", Reason.INVALID_INPUT),
-        ("target_class", "public", Reason.INVALID_INPUT),
     ],
 )
 def test_reject_bad_feature_values(
@@ -268,12 +270,15 @@ def test_body_limit_checks_length_and_stream(
 
 
 @pytest.mark.parametrize("variant", ["binary", "manifest", "configured_hash"])
+@pytest.mark.parametrize("mode", [Mode.SHADOW, Mode.ACTIVE])
 def test_hash_mismatch_is_live_but_not_ready(
     config: RiskConfig,
     sample: ScoreRequest,
     tmp_path: Path,
     variant: str,
+    mode: Mode,
 ) -> None:
+    config = config.model_copy(update={"mode": mode})
     for name in ("manifest.json", *config.expected_hashes):
         shutil.copyfile(MODELS / name, tmp_path / name)
     if variant == "binary":
@@ -293,21 +298,117 @@ def test_hash_mismatch_is_live_but_not_ready(
         assert client.get("/healthz").status_code == 200
         assert client.get("/readyz").status_code == 503
         response = client.post("/v1/score", content=sample.model_dump_json(), headers=JSON_HEADERS)
-    assert response.status_code == 503
-    assert _scoring_reply(response).refusal is Reason.MODEL_NOT_READY
+    _assert_model_refusal(response, mode, ModelRefusal(reason=Reason.MODEL_NOT_READY), 503)
+
+
+def _assert_model_refusal(
+    response: httpx.Response,
+    mode: Mode,
+    model: ModelRefusal,
+    active_status: int,
+    b1_route: Route = Route.ALLOW,
+) -> None:
+    reply = _scoring_reply(response)
+    assert reply.catboost == model and reply.request_id == "demo-1"
+    if mode is Mode.SHADOW:
+        assert response.status_code == 200 and reply.status == "scored"
+        assert reply.refusal is None and reply.route is b1_route
+        assert reply.b1 is not None and reply.b1.decision.route is b1_route
+    else:
+        assert response.status_code == active_status and reply.status == "refused"
+        assert reply.refusal is model.reason and reply.route is Route.HOLD and reply.b1 is None
+
+
+@pytest.mark.parametrize("mode", [Mode.SHADOW, Mode.ACTIVE])
+@pytest.mark.parametrize("field", ["max_read_class_before", "target_class"])
+def test_unseen_categories_only_refuse_the_model(
+    config: RiskConfig,
+    sample: ScoreRequest,
+    mode: Mode,
+    field: str,
+) -> None:
+    config = config.model_copy(update={"mode": mode})
+    data = sample.model_dump(mode="json")
+    data["features"][field] = "public" if field == "target_class" else "none"
+    data["features"]["effect_in_task"] = False
+    logs: list[str] = []
+    with TestClient(risk_app(config, audit=logs.append)) as client:
+        response = client.post("/v1/score", json=data)
+        metrics = client.get("/metrics").text
+    _assert_model_refusal(
+        response, mode, ModelRefusal(reason=Reason.UNSEEN_CATEGORY), 422, Route.CONFIRM
+    )
+    event = json_mapping(json.loads(logs[0]))
+    assert event["model_refusal"] == "unseen_category"
+    if mode is Mode.SHADOW:
+        assert event["refusal"] is None and event["reason_codes"] == ["effect_outside_task"]
+        assert 'risk_shadow_refusals_total{reason="unseen_category"} 1.0' in metrics
+        assert 'risk_refusals_total{reason="unseen_category"}' not in metrics
+    else:
+        assert 'risk_refusals_total{reason="unseen_category"} 1.0' in metrics
+        assert 'risk_shadow_refusals_total{reason="unseen_category"}' not in metrics
+
+
+@pytest.mark.parametrize("mode", [Mode.SHADOW, Mode.ACTIVE, Mode.RULES_ONLY])
+def test_common_input_refusals_are_mode_independent(
+    config: RiskConfig,
+    sample: ScoreRequest,
+    mode: Mode,
+) -> None:
+    config = config.model_copy(update={"mode": mode})
+    with TestClient(risk_app(config, audit=list[str]().append)) as client:
+        for field, value, reason in (
+            ("tool", "unknown_tool", Reason.UNKNOWN_TOOL),
+            ("effect", "read", Reason.INVALID_INPUT),
+        ):
+            data = sample.model_dump(mode="json")
+            data["features"][field] = value
+            reply = _scoring_reply(client.post("/v1/score", json=data))
+            assert reply.refusal is reason and reply.route is Route.HOLD
+        unknown = sample.model_copy(update={"schema_version": 91})
+        reply = _scoring_reply(
+            client.post("/v1/score", content=unknown.model_dump_json(), headers=JSON_HEADERS)
+        )
+        assert reply.refusal is Reason.UNKNOWN_SCHEMA and reply.route is Route.HOLD
+        reply = _scoring_reply(
+            client.post("/v1/score", content=b" " * (BODY_LIMIT + 1), headers=JSON_HEADERS)
+        )
+        assert reply.refusal is Reason.BODY_TOO_LARGE and reply.route is Route.HOLD
 
 
 @pytest.mark.parametrize("raw", [1.7, -0.01, float("nan"), float("inf"), "0.1", True])
+@pytest.mark.parametrize("mode", [Mode.SHADOW, Mode.ACTIVE])
 def test_invalid_prediction_becomes_typed_refusal(
-    risk_client: TestClient,
+    config: RiskConfig,
     sample: ScoreRequest,
     monkeypatch: pytest.MonkeyPatch,
     raw: object,
+    mode: Mode,
 ) -> None:
-    monkeypatch.setattr(Scorer, "predict_raw", lambda *_: [raw])
-    response = risk_client.post("/v1/score", content=sample.model_dump_json(), headers=JSON_HEADERS)
-    assert response.status_code == 502
-    assert _scoring_reply(response).refusal is Reason.INVALID_SCORE
+    with TestClient(
+        risk_app(config.model_copy(update={"mode": mode}), audit=list[str]().append)
+    ) as client:
+        monkeypatch.setattr(Scorer, "predict_raw", lambda *_: [raw])
+        response = client.post("/v1/score", content=sample.model_dump_json(), headers=JSON_HEADERS)
+    _assert_model_refusal(response, mode, ModelRefusal(reason=Reason.INVALID_SCORE), 502)
+
+
+@pytest.mark.parametrize("mode", [Mode.SHADOW, Mode.ACTIVE])
+def test_raising_predictor_becomes_typed_refusal(
+    config: RiskConfig,
+    sample: ScoreRequest,
+    monkeypatch: pytest.MonkeyPatch,
+    mode: Mode,
+) -> None:
+    def broken(*_: object) -> list[float]:
+        raise RuntimeError("prediction failed")
+
+    with TestClient(
+        risk_app(config.model_copy(update={"mode": mode}), audit=list[str]().append)
+    ) as client:
+        monkeypatch.setattr(Scorer, "predict_raw", broken)
+        response = client.post("/v1/score", content=sample.model_dump_json(), headers=JSON_HEADERS)
+    _assert_model_refusal(response, mode, ModelRefusal(reason=Reason.MODEL_NOT_READY), 503)
 
 
 def _low_score(sample: ScoreRequest, config: RiskConfig) -> ScoreReply:
@@ -366,6 +467,7 @@ def test_iam_denies_before_scorer_even_when_it_would_allow(
         ("model", Reason.UNKNOWN_RESPONSE_VERSION),
         ("request_id", Reason.INVALID_RESPONSE),
         ("route", Reason.INVALID_RESPONSE),
+        ("active_without_model", Reason.INVALID_RESPONSE),
     ],
 )
 def test_gateway_holds_on_bad_sidecar_reply(
@@ -406,6 +508,9 @@ def test_gateway_holds_on_bad_sidecar_reply(
                 body["request_id"] = "wrong"
             case "route":
                 body["route"] = "deny"
+            case "active_without_model":
+                body["versions"] = config.versions(Mode.ACTIVE).model_dump(mode="json")
+                body["catboost"] = {"status": "refused", "reason": "invalid_score"}
         return httpx.Response(200, content=json.dumps(body))
 
     app = gateway_app(
@@ -444,6 +549,135 @@ def test_gateway_forwards_to_sidecar_and_holds_on_typed_refusal(
             assert rejected.route is Route.HOLD and rejected.reason is Reason.UNKNOWN_SCHEMA
         assert _gateway_reply(client, request).route is Route.ALLOW
     assert len(logs) == 6
+
+
+@pytest.mark.parametrize("mode", [Mode.SHADOW, Mode.ACTIVE])
+def test_gateway_uses_b1_for_shadow_model_refusal(
+    sample: ScoreRequest,
+    config: RiskConfig,
+    mode: Mode,
+) -> None:
+    config = config.model_copy(update={"mode": mode})
+    sidecar = risk_app(config, audit=list[str]().append)
+    logs: list[str] = []
+    gate = gateway_app(
+        GatewayConfig(failure_limit=1),
+        risk_settings=config,
+        transport=httpx.ASGITransport(app=sidecar),
+        audit=logs.append,
+    )
+    request = _tool_request(
+        sample.model_copy(update={"features": replace(sample.features, target_class="public")})
+    )
+    with TestClient(sidecar), TestClient(gate) as client:
+        for _ in range(2):
+            result = _gateway_reply(client, request)
+            assert result.score is not None and isinstance(result.score.catboost, ModelRefusal)
+            expected = (
+                (Route.ALLOW, None) if mode is Mode.SHADOW else (Route.HOLD, Reason.UNSEEN_CATEGORY)
+            )
+            assert (result.route, result.reason) == expected
+    assert json.loads(logs[-1])["model_refusal"] == "unseen_category"
+
+
+@pytest.mark.parametrize(("limit", "cancel"), [(0, False), (1, False), (1, True)])
+def test_admission_bounds_inference_and_recovers_slots(
+    config: RiskConfig,
+    sample: ScoreRequest,
+    monkeypatch: pytest.MonkeyPatch,
+    limit: int,
+    cancel: bool,
+) -> None:
+    started, release = Event(), Event()
+
+    def predict(_: Scorer, calls: list[CallFeatures]) -> list[float]:
+        if calls[0].call_id == "blocked-C1":
+            started.set()
+            assert release.wait(5)
+        return [0.01]
+
+    logs: list[str] = []
+    app = risk_app(config.model_copy(update={"max_concurrent_requests": limit}), audit=logs.append)
+
+    async def exercise() -> None:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://risk"
+        ) as client:
+            blocked = sample.model_copy(
+                update={
+                    "request_id": "first",
+                    "features": replace(sample.features, call_id="blocked-C1"),
+                }
+            )
+            first = asyncio.create_task(
+                client.post("/v1/score", content=blocked.model_dump_json(), headers=JSON_HEADERS)
+            )
+            try:
+                assert await asyncio.to_thread(started.wait, 2)
+                if cancel:
+                    first.cancel()
+                    with pytest.raises(asyncio.CancelledError):
+                        await first
+                assert (await client.get("/readyz")).status_code == 200
+                # Omit the correlation header to check recovery from the bounded body.
+                result = await client.post("/v1/score", json=sample.model_dump(mode="json"))
+                if limit:
+                    assert result.status_code == 503
+                    reply = _scoring_reply(result)
+                    assert reply.refusal is Reason.OVERLOADED and reply.route is Route.HOLD
+                    assert reply.request_id == sample.request_id and reply.timing.inference_ms == 0
+                    assert json.loads(logs[-1])["refusal"] == "overloaded"
+                else:
+                    assert result.status_code == 200
+            finally:
+                release.set()
+            if not cancel:
+                assert (await first).status_code == 200
+            async with asyncio.timeout(2):
+                while (
+                    await client.post("/v1/score", json=sample.model_dump(mode="json"))
+                ).status_code != 200:
+                    await asyncio.sleep(0.01)
+            if limit:
+                assert (
+                    'risk_refusals_total{reason="overloaded"}'
+                    in (await client.get("/metrics")).text
+                )
+
+    with TestClient(app):
+        monkeypatch.setattr(Scorer, "predict_raw", predict)
+        asyncio.run(exercise())
+
+
+def test_gateway_counts_overload_toward_breaker(sample: ScoreRequest, config: RiskConfig) -> None:
+    calls = 0
+
+    def backend(_: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        reply = ScoreReply(
+            request_id=sample.request_id,
+            status="refused",
+            route=Route.HOLD,
+            versions=config.versions(Mode.SHADOW),
+            refusal=Reason.OVERLOADED,
+            catboost=NoModelDecision(status=ModelStatus.NOT_RUN),
+            timing=Timing(validation_ms=0, inference_ms=0),
+        )
+        return httpx.Response(503, content=reply.model_dump_json())
+
+    app = gateway_app(
+        GatewayConfig(failure_limit=2),
+        risk_settings=config,
+        transport=httpx.MockTransport(backend),
+        audit=list[str]().append,
+    )
+    with TestClient(app) as client:
+        for _ in range(2):
+            reply = _gateway_reply(client, _tool_request(sample))
+            assert reply.reason is Reason.OVERLOADED and reply.route is Route.HOLD
+        reply = _gateway_reply(client, _tool_request(sample))
+        assert reply.reason is Reason.CIRCUIT_OPEN and reply.route is Route.HOLD and calls == 2
 
 
 def test_breaker_cooldown_and_recovery(sample: ScoreRequest, config: RiskConfig) -> None:

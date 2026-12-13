@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import AnyHttpUrl, Field, PositiveInt
+from pydantic import AnyHttpUrl, Field, NonNegativeInt, PositiveInt
 
 from agent_risk.serving.contracts import (
     RESPONSE_VERSION,
@@ -28,6 +28,7 @@ class RiskConfig(WireModel):
     model_name: Literal["catboost"]
     raw_threshold: Probability
     artifacts: Artifacts
+    max_concurrent_requests: NonNegativeInt = 8
 
     @property
     def expected_hashes(self) -> dict[str, str]:
@@ -38,7 +39,7 @@ class RiskConfig(WireModel):
 
     def versions(self, mode: Mode) -> Versions:
         model = f"{self.model_name}:{self.artifacts.binary}:{self.artifacts.calibration}"
-        policy = f"b1-v1:{mode.value}:{self.raw_threshold.hex()}"
+        policy = f"routing-v2:b1-v1:{mode.value}:{self.raw_threshold.hex()}"
         return Versions(
             response_version=RESPONSE_VERSION,
             schema_version=SCHEMA_VERSION,
@@ -52,11 +53,23 @@ def config_path() -> Path:
     return Path(os.getenv("RISK_CONFIG", "models/serving.json"))
 
 
-def read_config(path: Path, mode_override: str | None = None) -> RiskConfig:
+def read_config(
+    path: Path, mode_override: str | None = None, *, concurrency_override: str | None = None
+) -> RiskConfig:
     settings = RiskConfig.model_validate_json(path.read_bytes())
-    if mode_override is not None:
-        return settings.model_copy(update={"mode": Mode(mode_override)})
-    return settings
+    if mode_override is None and concurrency_override is None:
+        return settings
+    return RiskConfig(
+        mode=settings.mode if mode_override is None else Mode(mode_override),
+        model_name=settings.model_name,
+        raw_threshold=settings.raw_threshold,
+        artifacts=settings.artifacts,
+        max_concurrent_requests=(
+            settings.max_concurrent_requests
+            if concurrency_override is None
+            else int(concurrency_override)
+        ),
+    )
 
 
 class GatewayConfig(WireModel):

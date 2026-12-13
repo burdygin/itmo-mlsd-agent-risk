@@ -2,12 +2,15 @@ services:
   risk:
     build: .
     image: agent-risk:hw4
+    restart: on-failure
     environment:
       RISK_MODE: ${RISK_MODE:-shadow}
+      RISK_MAX_CONCURRENT_REQUESTS: ${RISK_MAX_CONCURRENT_REQUESTS:-}
     networks: [evaluation]
   gateway:
     image: agent-risk:hw4
     pull_policy: never
+    restart: on-failure
     command:
       [
         uvicorn,
@@ -23,7 +26,7 @@ services:
       RISK_URL: http://risk:8001
     depends_on:
       risk:
-        condition: service_started
+        condition: service_healthy
     ports:
       - "127.0.0.1:8000:8000"
     networks: [default, evaluation]

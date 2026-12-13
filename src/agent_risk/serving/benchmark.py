@@ -23,8 +23,9 @@ import psutil
 from pydantic import TypeAdapter
 
 from agent_risk.dataset import json_mapping, read_json, sha256
+from agent_risk.serving.config import config_path, read_config
 from agent_risk.serving.contracts import Route
-from agent_risk.serving.load_client import TimelineEntry, percentiles
+from agent_risk.serving.load_client import SECONDS, TimelineEntry, percentiles
 
 CAPACITY_RATES = (25, 50, 100, 200, 400, 800, 1600)
 TIMELINE = TypeAdapter(list[TimelineEntry])
@@ -165,19 +166,26 @@ class Usage:
     rss_mib: list[float] = field(default_factory=list)
     cpu_percent_of_one_core: list[float] = field(default_factory=list)
     processes: int = 0
+    timeline: list[dict[str, float | None]] = field(default_factory=list)
     _previous: dict[int, float] = field(default_factory=dict)
     _last: float | None = None
 
-    def sample(self) -> None:
+    def sample(self, started: float | None = None) -> None:
         stamp = monotonic()
         times, rss, processes = self.service.process_usage()
         self.rss_mib.append(rss)
         self.processes = max(self.processes, processes)
+        cpu = None
         if self._last is not None:
             delta = sum(
                 total - self._previous[pid] for pid, total in times.items() if pid in self._previous
             )
-            self.cpu_percent_of_one_core.append(100 * delta / (stamp - self._last))
+            cpu = 100 * delta / (stamp - self._last)
+            self.cpu_percent_of_one_core.append(cpu)
+        if started is not None:
+            self.timeline.append(
+                {"elapsed_s": stamp - started, "rss_mib": rss, "cpu_pct_of_one_core": cpu}
+            )
         self._previous, self._last = times, stamp
 
     def result(self) -> dict[str, object]:
@@ -290,6 +298,8 @@ def _measure(
     affinity: Affinity,
     data: Path,
     scratch: Path,
+    *,
+    phases: tuple[Scenario, ...] = (),
 ) -> dict[str, object]:
     target = gateway.url + "/v1/tool-calls" if gateway else risk.url + "/v1/score"
     start_file = scratch / f"{scenario.name}.start"
@@ -315,6 +325,22 @@ def _measure(
     ]
     if gateway:
         command.append("--gateway")
+    for phase in phases:
+        if phase.gateway:
+            assert gateway is not None
+            url = gateway.url + "/v1/tool-calls"
+        else:
+            url = risk.url + "/v1/score"
+        command.extend(
+            [
+                "--phase",
+                phase.name,
+                url,
+                str(phase.rate),
+                str(phase.duration),
+                "gateway" if phase.gateway else "direct",
+            ]
+        )
     outage = None
     if scenario.stop_at is not None and scenario.restart_at is not None:
         command.append("--keep-timeline")
@@ -343,7 +369,7 @@ def _measure(
                 if outage is not None:
                     outage.tick(risk, now - started, started)
                 if now >= next_sample and now < started + scenario.duration:
-                    risk_usage.sample()
+                    risk_usage.sample(started if phases else None)
                     if gateway_usage is not None:
                         gateway_usage.sample()
                     next_sample += 0.5
@@ -368,6 +394,8 @@ def _measure(
         result["gateway_usage"] = gateway_usage.result()
     if outage is not None:
         result["outage"] = outage.result(TIMELINE.validate_python(result["timeline"]))
+    if phases:
+        result["risk_usage_timeline"] = risk_usage.timeline
     return result
 
 
@@ -449,6 +477,73 @@ def _environment(
     }
 
 
+def _run_overload(
+    out: Path,
+    data: Path,
+    cpus: list[int],
+    quota: float | None,
+    platform_name: str,
+    revision: str | None,
+    smoke: bool,
+) -> None:
+    effective = min(len(cpus), max(1, int(quota))) if quota is not None else len(cpus)
+    affinity = _affinity(cpus, effective, 1)
+    configured_limit = read_config(config_path()).max_concurrent_requests
+    if configured_limit == 0:
+        raise ValueError("models/serving.json must enable admission for this comparison")
+    env = _environment(cpus, quota, data, platform_name, revision, [1], smoke, False)
+    env["max_concurrent_requests"] = configured_limit
+    _write(out / "overload_environment.json", env)
+    phases = (
+        Scenario("before", 10, 2 if smoke else 20, gateway=True),
+        Scenario("burst", 10 if smoke else 800, 2 if smoke else 30),
+        Scenario("after", 10, 4 if smoke else 60, gateway=True),
+    )
+    with TemporaryDirectory(prefix="overload-point-", dir=out) as scratch_dir:
+        scratch = Path(scratch_dir)
+        for name, limit in (
+            ("unlimited", 0),
+            ("limited", configured_limit),
+            ("br06", configured_limit),
+        ):
+            risk, gateway = _service_pair(1, affinity)
+            risk.env["RISK_MAX_CONCURRENT_REQUESTS"] = str(limit)
+            try:
+                risk.start()
+                risk.wait_ready()
+                if name == "br06":
+                    point = Scenario("overload_br06", 10, 1.5 if smoke else 120)
+                    result = _measure(point, risk, None, affinity, data, scratch)
+                else:
+                    gateway.start()
+                    gateway.wait_ready()
+                    point = Scenario(
+                        f"overload_{name}", phases[1].rate, sum(p.duration for p in phases)
+                    )
+                    result = _measure(point, risk, gateway, affinity, data, scratch, phases=phases)
+                    after = json_mapping(json_mapping(result["phases"])["after"])
+                    seconds = SECONDS.validate_python(after["seconds"])
+                    result["first_clean_second_after_burst"] = next(
+                        (
+                            b.second
+                            for b in seconds
+                            if b.scheduled > 0 and b.successful == b.scheduled
+                        ),
+                        None,
+                    )
+                    result["last_unclean_second_after_burst"] = next(
+                        (b.second for b in reversed(seconds) if b.successful != b.scheduled),
+                        None,
+                    )
+                result["max_concurrent_requests"] = limit
+                _write(out / f"overload_{name}.json", result)
+            finally:
+                try:
+                    gateway.stop()
+                finally:
+                    risk.stop()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=Path("reports/metrics/load"))
@@ -456,17 +551,24 @@ def main() -> None:
     parser.add_argument("--platform", default="unspecified")
     parser.add_argument("--revision")
     parser.add_argument("--smoke", action="store_true", help="short 10 rps plumbing check")
-    parser.add_argument(
+    scenarios = parser.add_mutually_exclusive_group()
+    scenarios.add_argument(
         "--steady-only", action="store_true", help="only compare the two steady 10 rps paths"
+    )
+    scenarios.add_argument(
+        "--overload-only", action="store_true", help="compare admission limits and repeat BR-06"
     )
     args = parser.parse_args()
     out: Path = args.out
     data: Path = args.data
     cpus, quota = _available_cpus()
+    out.mkdir(parents=True, exist_ok=True)
+    if args.overload_only:
+        _run_overload(out, data, cpus, quota, args.platform, args.revision, args.smoke)
+        return
     effective = min(len(cpus), max(1, int(quota))) if quota is not None else len(cpus)
     worker_counts = (1,) if args.smoke or args.steady_only else (1, 2, 4)
     workers = [n for n in worker_counts if n <= effective]
-    out.mkdir(parents=True, exist_ok=True)
     _write(
         out / "environment.json",
         _environment(

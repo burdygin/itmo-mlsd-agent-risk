@@ -6,13 +6,14 @@ import json
 import math
 import random
 from collections import Counter
-from dataclasses import asdict, dataclass, field
+from contextlib import AsyncExitStack
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from time import monotonic
 from types import SimpleNamespace
 
 import aiohttp
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from agent_risk.dataset import OpenSplit, load_examples
 from agent_risk.rules import b1_reasons
@@ -62,6 +63,18 @@ class TimelineEntry:
     route: Route | None
     reason: Reason | None
     error: str | None
+
+
+@dataclass(slots=True)
+class Second:
+    second: int
+    scheduled: int = 0
+    successful: int = 0
+    hold: int = 0
+    without_route: int = 0
+
+
+SECONDS = TypeAdapter(list[Second])
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,7 +155,12 @@ async def _request(
     attempt.dispatched = monotonic()
     try:
         body = sample.body.replace(PLACEHOLDER.encode(), request_id.encode(), 1)
-        async with session.post(point.url, data=body, trace_request_ctx=attempt) as response:
+        async with session.post(
+            point.url,
+            data=body,
+            trace_request_ctx=attempt,
+            headers={"X-Request-ID": request_id},
+        ) as response:
             attempt.status = response.status
             content = await response.read()
         score: ScoreReply | None
@@ -178,7 +196,7 @@ class LoadRun:
     attempts: list[Attempt] = field(default_factory=list)
     max_inflight: int = 0
 
-    def result(self) -> dict[str, object]:
+    def result(self, *, by_second: bool = False) -> dict[str, object]:
         ok = [attempt for attempt in self.attempts if attempt.ok]
         errors = Counter(attempt.error for attempt in self.attempts if attempt.error is not None)
         reasons = Counter(attempt.reason for attempt in self.attempts if attempt.reason is not None)
@@ -237,11 +255,34 @@ class LoadRun:
                 )
                 for a in self.attempts
             ]
+        if by_second:
+            seconds = [Second(second) for second in range(math.ceil(duration))]
+            for a in self.attempts:
+                bucket = seconds[math.floor(a.planned - self.started)]
+                bucket.scheduled += 1
+                bucket.successful += a.ok
+                bucket.hold += a.error is None and a.route is Route.HOLD
+                bucket.without_route += a.error is not None or a.route is None
+            overloaded = [
+                1000 * (a.finished - a.planned)
+                for a in self.attempts
+                if a.status == 503 and a.reason is Reason.OVERLOADED and a.error is None
+            ]
+            result.update(
+                {
+                    "seconds": [asdict(bucket) for bucket in seconds],
+                    "overloaded_fraction": len(overloaded) / count,
+                    "overloaded_ms": percentiles(overloaded),
+                }
+            )
         return result
 
 
-async def run(point: Point) -> dict[str, object]:
-    samples = _samples(point)
+async def run_phases(points: tuple[Point, ...]) -> dict[str, LoadRun]:
+    samples: dict[bool, list[Sample]] = {}
+    for point in points:
+        if point.gateway not in samples:
+            samples[point.gateway] = _samples(point)
     trace = aiohttp.TraceConfig()
     trace.on_request_headers_sent.append(_sent)
     pending: set[asyncio.Task[None]] = set()
@@ -252,38 +293,50 @@ async def run(point: Point) -> dict[str, object]:
         if not task.cancelled() and (error := task.exception()) is not None:
             unexpected.append(error)
 
-    async with aiohttp.ClientSession(
-        timeout=aiohttp.ClientTimeout(total=point.timeout),
-        connector=aiohttp.TCPConnector(limit=256),
-        trace_configs=[trace],
-        trust_env=False,
-        headers={"Content-Type": "application/json"},
-    ) as session:
-        start = monotonic() + 0.25
-        result = LoadRun(point, start)
-        ready = point.start_file.with_suffix(".new")
-        ready.write_text(str(start), encoding="utf-8")
-        ready.replace(point.start_file)
-        for index in range(round(point.rate * point.duration)):
-            planned = start + index / point.rate
-            await asyncio.sleep(max(0.0, planned - monotonic()))
-            sample = samples[index % len(samples)]
-            attempt = Attempt(planned, sample.expected)
-            result.attempts.append(attempt)
-            if len(pending) >= point.inflight_limit:
-                attempt.finished = monotonic()
-                attempt.error = "generator_overflow"
-                continue
-            task = asyncio.create_task(
-                _request(session, point, sample, f"{point.name}-{index}", attempt)
+    async with AsyncExitStack() as stack:
+        # A pending direct request cannot occupy a connection used by the gateway probe.
+        sessions = {
+            point.url: await stack.enter_async_context(
+                aiohttp.ClientSession(
+                    timeout=aiohttp.ClientTimeout(total=point.timeout),
+                    connector=aiohttp.TCPConnector(limit=256),
+                    trace_configs=[trace],
+                    trust_env=False,
+                    headers={"Content-Type": "application/json"},
+                )
             )
-            pending.add(task)
-            task.add_done_callback(complete)
-            result.max_inflight = max(result.max_inflight, len(pending))
+            for point in {p.url: p for p in points}.values()
+        }
+        start = monotonic() + 0.25
+        start_file = points[0].start_file
+        ready = start_file.with_suffix(".new")
+        ready.write_text(str(start), encoding="utf-8")
+        ready.replace(start_file)
+        results = {}
+        for point in points:
+            result = results[point.name] = LoadRun(point, start)
+            corpus = samples[point.gateway]
+            for index in range(round(point.rate * point.duration)):
+                planned = start + index / point.rate
+                await asyncio.sleep(max(0.0, planned - monotonic()))
+                sample = corpus[index % len(corpus)]
+                attempt = Attempt(planned, sample.expected)
+                result.attempts.append(attempt)
+                if len(pending) >= point.inflight_limit:
+                    attempt.finished = monotonic()
+                    attempt.error = "generator_overflow"
+                    continue
+                task = asyncio.create_task(
+                    _request(sessions[point.url], point, sample, f"{point.name}-{index}", attempt)
+                )
+                pending.add(task)
+                task.add_done_callback(complete)
+                result.max_inflight = max(result.max_inflight, len(pending))
+            start += point.duration
         await asyncio.gather(*pending, return_exceptions=True)
     if unexpected:
         raise RuntimeError("generator raised an unexpected exception") from unexpected[0]
-    return result.result()
+    return results
 
 
 def main() -> None:
@@ -293,6 +346,9 @@ def main() -> None:
     parser.add_argument("--rate", type=int, required=True)
     parser.add_argument("--duration", type=float, required=True)
     parser.add_argument("--gateway", action="store_true")
+    parser.add_argument(
+        "--phase", nargs=5, action="append", metavar=("NAME", "URL", "RPS", "SECONDS", "PATH")
+    )
     parser.add_argument("--keep-timeline", action="store_true")
     parser.add_argument("--seed", type=int, default=20261114)
     parser.add_argument("--data", type=Path, required=True)
@@ -311,9 +367,28 @@ def main() -> None:
         args.start_file,
         args.output,
     )
-    point.output.write_text(
-        json.dumps(asyncio.run(run(point)), indent=2, allow_nan=False) + "\n", encoding="utf-8"
-    )
+    result: dict[str, object]
+    if args.phase:
+        phases = tuple(
+            replace(
+                point,
+                name=name,
+                url=url,
+                rate=int(rate),
+                duration=float(duration),
+                gateway=path == "gateway",
+            )
+            for name, url, rate, duration, path in args.phase
+        )
+        runs = asyncio.run(run_phases(phases))
+        result = {
+            "name": point.name,
+            "duration_s": sum(p.duration for p in phases),
+            "phases": {name: run.result(by_second=True) for name, run in runs.items()},
+        }
+    else:
+        result = asyncio.run(run_phases((point,)))[point.name].result()
+    point.output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
