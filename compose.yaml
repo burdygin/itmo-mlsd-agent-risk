@@ -24,6 +24,7 @@ services:
       ]
     environment:
       RISK_URL: http://risk:8001
+      RISK_MODE: ${RISK_MODE:-shadow}
     depends_on:
       risk:
         condition: service_healthy

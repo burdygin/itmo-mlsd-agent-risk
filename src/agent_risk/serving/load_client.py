@@ -200,6 +200,11 @@ class LoadRun:
         ok = [attempt for attempt in self.attempts if attempt.ok]
         errors = Counter(attempt.error for attempt in self.attempts if attempt.error is not None)
         reasons = Counter(attempt.reason for attempt in self.attempts if attempt.reason is not None)
+        overloaded = [
+            1000 * (a.finished - a.planned)
+            for a in self.attempts
+            if a.status == 503 and a.reason is Reason.OVERLOADED and a.error is None
+        ]
         duration = self.point.duration
         count = len(self.attempts)
         dispatch = percentiles(
@@ -219,6 +224,8 @@ class LoadRun:
             "client_errors": dict(errors),
             "refusals": dict(reasons),
             "timeout_fraction": (errors["client_timeout"] + reasons[Reason.TIMEOUT]) / count,
+            "overloaded_fraction": len(overloaded) / count,
+            "overloaded_ms": percentiles(overloaded),
             "failure_fraction": (count - len(ok)) / count,
             "achieved_rps": sum(a.finished < self.started + duration for a in ok) / duration,
             "successful_per_offered_second_including_drain": len(ok) / duration,
@@ -263,18 +270,7 @@ class LoadRun:
                 bucket.successful += a.ok
                 bucket.hold += a.error is None and a.route is Route.HOLD
                 bucket.without_route += a.error is not None or a.route is None
-            overloaded = [
-                1000 * (a.finished - a.planned)
-                for a in self.attempts
-                if a.status == 503 and a.reason is Reason.OVERLOADED and a.error is None
-            ]
-            result.update(
-                {
-                    "seconds": [asdict(bucket) for bucket in seconds],
-                    "overloaded_fraction": len(overloaded) / count,
-                    "overloaded_ms": percentiles(overloaded),
-                }
-            )
+            result["seconds"] = [asdict(bucket) for bucket in seconds]
         return result
 
 

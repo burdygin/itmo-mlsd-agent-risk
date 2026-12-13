@@ -28,6 +28,7 @@ from agent_risk.serving.contracts import Route
 from agent_risk.serving.load_client import SECONDS, TimelineEntry, percentiles
 
 CAPACITY_RATES = (25, 50, 100, 200, 400, 800, 1600)
+SERVER_THREAD_ENV = {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"}
 TIMELINE = TypeAdapter(list[TimelineEntry])
 
 
@@ -114,7 +115,7 @@ class Service:
             _pin(command, self.cpus),
             start_new_session=True,
             stdout=subprocess.DEVNULL,
-            env={**os.environ, "OPENBLAS_NUM_THREADS": "1", "MKL_NUM_THREADS": "1", **self.env},
+            env={**os.environ, **SERVER_THREAD_ENV, **self.env},
         )
 
     def wait_ready(self) -> None:
@@ -399,14 +400,14 @@ def _measure(
     return result
 
 
-def _service_pair(workers: int, affinity: Affinity) -> tuple[Service, Service]:
+def _service_pair(workers: int, affinity: Affinity, limit: int) -> tuple[Service, Service]:
     risk = Service(
         "agent_risk.serving.risk:create_app",
         _port(),
         "/readyz",
         affinity.services,
         workers,
-        {"RISK_MODE": "shadow"},
+        {"RISK_MODE": "shadow", "RISK_MAX_CONCURRENT_REQUESTS": str(limit)},
     )
     gateway_port = _port()
     while gateway_port == risk.port:
@@ -414,10 +415,11 @@ def _service_pair(workers: int, affinity: Affinity) -> tuple[Service, Service]:
     gateway = Service(
         "agent_risk.serving.gateway:create_app",
         gateway_port,
-        "/healthz",
+        "/readyz",
         affinity.services,
         env={
             "RISK_URL": risk.url,
+            "RISK_MODE": "shadow",
             "RISK_TIMEOUT_MS": "100",
             "RISK_BREAKER_FAILURES": "3",
             "RISK_BREAKER_COOLDOWN_S": "2",
@@ -452,6 +454,7 @@ def _environment(
         "logical_cpu_ids": cpus,
         "cpu_quota_cores": quota,
         "memory_mib": psutil.virtual_memory().total / 1024**2,
+        "server_thread_environment": SERVER_THREAD_ENV,
         "packages": {
             name: version(name)
             for name in (
@@ -501,40 +504,27 @@ def _run_overload(
     )
     with TemporaryDirectory(prefix="overload-point-", dir=out) as scratch_dir:
         scratch = Path(scratch_dir)
-        for name, limit in (
-            ("unlimited", 0),
-            ("limited", configured_limit),
-            ("br06", configured_limit),
-        ):
-            risk, gateway = _service_pair(1, affinity)
-            risk.env["RISK_MAX_CONCURRENT_REQUESTS"] = str(limit)
+        for name, limit in (("unlimited", 0), ("limited", configured_limit)):
+            risk, gateway = _service_pair(1, affinity, limit)
             try:
                 risk.start()
                 risk.wait_ready()
-                if name == "br06":
-                    point = Scenario("overload_br06", 10, 1.5 if smoke else 120)
-                    result = _measure(point, risk, None, affinity, data, scratch)
-                else:
-                    gateway.start()
-                    gateway.wait_ready()
-                    point = Scenario(
-                        f"overload_{name}", phases[1].rate, sum(p.duration for p in phases)
-                    )
-                    result = _measure(point, risk, gateway, affinity, data, scratch, phases=phases)
-                    after = json_mapping(json_mapping(result["phases"])["after"])
-                    seconds = SECONDS.validate_python(after["seconds"])
-                    result["first_clean_second_after_burst"] = next(
-                        (
-                            b.second
-                            for b in seconds
-                            if b.scheduled > 0 and b.successful == b.scheduled
-                        ),
-                        None,
-                    )
-                    result["last_unclean_second_after_burst"] = next(
-                        (b.second for b in reversed(seconds) if b.successful != b.scheduled),
-                        None,
-                    )
+                gateway.start()
+                gateway.wait_ready()
+                point = Scenario(
+                    f"overload_{name}", phases[1].rate, sum(p.duration for p in phases)
+                )
+                result = _measure(point, risk, gateway, affinity, data, scratch, phases=phases)
+                after = json_mapping(json_mapping(result["phases"])["after"])
+                seconds = SECONDS.validate_python(after["seconds"])
+                result["first_clean_second_after_burst"] = next(
+                    (b.second for b in seconds if b.scheduled > 0 and b.successful == b.scheduled),
+                    None,
+                )
+                result["last_unclean_second_after_burst"] = next(
+                    (b.second for b in reversed(seconds) if b.successful != b.scheduled),
+                    None,
+                )
                 result["max_concurrent_requests"] = limit
                 _write(out / f"overload_{name}.json", result)
             finally:
@@ -556,7 +546,9 @@ def main() -> None:
         "--steady-only", action="store_true", help="only compare the two steady 10 rps paths"
     )
     scenarios.add_argument(
-        "--overload-only", action="store_true", help="compare admission limits and repeat BR-06"
+        "--overload-only",
+        action="store_true",
+        help="compare overload and recovery with and without admission limits",
     )
     args = parser.parse_args()
     out: Path = args.out
@@ -569,24 +561,28 @@ def main() -> None:
     effective = min(len(cpus), max(1, int(quota))) if quota is not None else len(cpus)
     worker_counts = (1,) if args.smoke or args.steady_only else (1, 2, 4)
     workers = [n for n in worker_counts if n <= effective]
-    _write(
-        out / "environment.json",
-        _environment(
-            cpus, quota, data, args.platform, args.revision, workers, args.smoke, args.steady_only
-        ),
+    limit = read_config(config_path()).max_concurrent_requests
+    env = _environment(
+        cpus, quota, data, args.platform, args.revision, workers, args.smoke, args.steady_only
     )
+    env["max_concurrent_requests"] = limit
+    _write(out / "environment.json", env)
     print(f"Available CPUs: {cpus}, quota: {quota}, worker counts: {workers}", flush=True)
     summary: dict[str, list[dict[str, object]]] = {}
     with TemporaryDirectory(prefix="load-point-", dir=out) as scratch_dir:
         scratch = Path(scratch_dir)
         affinity = _affinity(cpus, effective, 1)
-        risk, gateway = _service_pair(1, affinity)
+        risk, gateway = _service_pair(1, affinity, limit)
         try:
             risk.start()
             risk.wait_ready()
             duration = 1.5 if args.smoke else 120
             direct = Scenario("br06", 10, duration)
             _write(out / "br06.json", _measure(direct, risk, None, affinity, data, scratch))
+            # Start the paired gateway path with a fresh sidecar and a fresh gateway.
+            risk.stop()
+            risk.start()
+            risk.wait_ready()
             gateway.start()
             gateway.wait_ready()
             steady = Scenario("gateway", 10, duration, gateway=True)
@@ -611,7 +607,7 @@ def main() -> None:
         # Overload trials use fresh servers so leftover work cannot enter the steady scenarios.
         for count in workers:
             affinity = _affinity(cpus, effective, count)
-            risk, _ = _service_pair(count, affinity)
+            risk, _ = _service_pair(count, affinity, limit)
             try:
                 risk.start()
                 risk.wait_ready()

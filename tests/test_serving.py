@@ -565,6 +565,53 @@ def test_gateway_forwards_to_sidecar_and_holds_on_typed_refusal(
     assert len(logs) == 6
 
 
+@pytest.mark.parametrize("mode", [Mode.ACTIVE, Mode.RULES_ONLY])
+def test_shadow_gateway_rejects_a_reply_from_another_mode(
+    sample: ScoreRequest,
+    config: RiskConfig,
+    mode: Mode,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def backend(_: httpx.Request) -> httpx.Response:
+        model = _low_score(sample, config).catboost
+        if mode is Mode.RULES_ONLY:
+            model = NoModelDecision(status=ModelStatus.DISABLED)
+        reply = ScoreReply(
+            request_id=sample.request_id,
+            status="scored",
+            versions=config.versions(mode),
+            route=Route.ALLOW if mode is Mode.ACTIVE else Route.CONFIRM,
+            b1=RulesDecision(
+                score=1, decision=Decision.HIGH, reason_codes=("effect_outside_task",)
+            ),
+            catboost=model,
+            timing=Timing(validation_ms=0, inference_ms=0),
+        )
+        return httpx.Response(200, content=reply.model_dump_json())
+
+    monkeypatch.setenv("RISK_MODE", "shadow")
+    app = gateway_app(transport=httpx.MockTransport(backend), audit=list[str]().append)
+    changed = sample.model_copy(update={"features": replace(sample.features, effect_in_task=False)})
+    with TestClient(app) as client:
+        reply = _gateway_reply(client, _tool_request(changed))
+    assert reply.route is Route.HOLD and reply.reason is Reason.UNKNOWN_RESPONSE_VERSION
+
+
+def test_gateway_reads_the_shared_mode_override(
+    sample: ScoreRequest,
+    config: RiskConfig,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("RISK_MODE", "rules_only")
+    sidecar = risk_app(audit=list[str]().append)
+    gate = gateway_app(transport=httpx.ASGITransport(app=sidecar), audit=list[str]().append)
+    with TestClient(sidecar), TestClient(gate) as client:
+        reply = _gateway_reply(client, _tool_request(sample))
+    assert reply.route is Route.ALLOW and reply.score is not None
+    assert reply.score.versions == config.versions(Mode.RULES_ONLY)
+    assert reply.score.catboost.status is ModelStatus.DISABLED
+
+
 @pytest.mark.parametrize("mode", [Mode.SHADOW, Mode.ACTIVE])
 def test_gateway_uses_b1_for_shadow_model_refusal(
     sample: ScoreRequest,

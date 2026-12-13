@@ -12,7 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
     && apt-get clean && find /var/lib/apt/lists -type f -delete
 WORKDIR /app
 ENV PATH="/app/.venv/bin:${PATH}" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
-    RISK_CONFIG=/app/models/serving.json
+    RISK_CONFIG=/app/models/serving.json OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 COPY --from=build /app/.venv /app/.venv
 COPY models/manifest.json models/catboost.cbm models/catboost.json models/serving.json ./models/
 USER 10001:10001

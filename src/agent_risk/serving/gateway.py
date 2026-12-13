@@ -1,6 +1,7 @@
 """IAM-first mock tool gateway. Entry point: agent_risk.serving.gateway:create_app --factory."""
 
 import asyncio
+import os
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -131,7 +132,7 @@ async def _get_score(
     if (
         versions.response_version != RESPONSE_VERSION
         or versions.schema_version != SCHEMA_VERSION
-        or versions != config.versions(versions.mode)
+        or versions != config.versions(config.mode)
     ):
         raise Refusal(Reason.UNKNOWN_RESPONSE_VERSION)
     expected_status = 200 if scored.refusal is None else SCORE_REFUSAL_HTTP.get(scored.refusal)
@@ -164,7 +165,11 @@ def create_app(
     audit: AuditSink | None = None,
 ) -> FastAPI:
     config = settings if settings is not None else GatewayConfig.from_env()
-    risk = risk_settings if risk_settings is not None else read_config(config_path())
+    risk = (
+        risk_settings
+        if risk_settings is not None
+        else read_config(config_path(), os.getenv("RISK_MODE"))
+    )
     sink = audit if audit is not None else audit_sink("gateway")
     client: httpx.AsyncClient | None = None
     breaker = CircuitBreaker(config, clock)

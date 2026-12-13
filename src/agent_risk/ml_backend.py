@@ -81,8 +81,14 @@ def roc_auc(y: list[int], scores: list[float]) -> float:
     return float(roc_auc_score(y, scores))
 
 
-def _pool(rows: list[Sample], categories: list[int], y: list[int] | None = None) -> object:
-    pool: object = Pool(rows, label=y, cat_features=categories, thread_count=THREADS)
+def _pool(
+    rows: list[Sample],
+    categories: list[int],
+    y: list[int] | None = None,
+    *,
+    thread_count: int = THREADS,
+) -> object:
+    pool: object = Pool(rows, label=y, cat_features=categories, thread_count=thread_count)
     return pool
 
 
@@ -119,9 +125,9 @@ def fit_cat(
 def cat_scores(model: CatModel, rows: list[Sample], categories: list[int]) -> list[float]:
     if not rows:
         return []
-    return list(
-        map(float, _array(model.predict_proba(_pool(rows, categories), thread_count=THREADS))[:, 1])
-    )
+    threads = 1 if len(rows) == 1 else THREADS
+    pool = _pool(rows, categories, thread_count=threads)
+    return list(map(float, _array(model.predict_proba(pool, thread_count=threads))[:, 1]))
 
 
 def cat_shap(model: CatModel, rows: list[Sample], categories: list[int]) -> FloatArray:

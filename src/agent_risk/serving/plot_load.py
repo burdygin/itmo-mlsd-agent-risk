@@ -9,6 +9,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.axes import Axes
+from matplotlib.lines import Line2D
 from matplotlib.ticker import ScalarFormatter
 
 from agent_risk.dataset import json_mapping, read_json
@@ -18,6 +19,8 @@ from agent_risk.serving.load_client import SECONDS
 
 COLORS = ("#006c9e", "#c2571a", "#5b4b91")
 MARKERS = ("o", "s", "^")
+FAILURE_LIMIT = 0.01
+FAILURE_COLOR = "#9a3021"
 
 
 def _number(value: object) -> float:
@@ -41,16 +44,30 @@ def _x_axis(ax: Axes, frequencies: list[float]) -> None:
     ax.grid(True, which="major", alpha=0.24)
 
 
+def _mark_flags(
+    ax: Axes, rates: list[float], values: list[float], points: list[dict[str, object]]
+) -> None:
+    for x, y, point in zip(rates, values, points, strict=True):
+        if not math.isfinite(y):
+            continue
+        if _number(point["failure_fraction"]) >= FAILURE_LIMIT:
+            ax.scatter(
+                x, y, marker="D", facecolors="none", edgecolors=FAILURE_COLOR, s=110, zorder=4
+            )
+        if point["generator_limited"]:
+            ax.scatter(x, y, color="#1d1e23", marker="x", zorder=5)
+
+
 def _capacity(data: Path, out: Path) -> None:
     runs = {int(k): _points(v) for k, v in json_mapping(read_json(data / "capacity.json")).items()}
     br06 = json_mapping(read_json(data / "br06.json"))
     runs[1].insert(0, br06)
     frequencies = sorted({_number(point["offered_rps"]) for seq in runs.values() for point in seq})
-    latency, panels = plt.subplots(1, 3, figsize=(11.8, 3.6), sharey=True, layout="constrained")
+    latency, panels = plt.subplots(1, 3, figsize=(11.8, 4.3), sharey=True, layout="constrained")
     throughput, target = plt.subplots(figsize=(7.3, 4.6), layout="constrained")
     axes = list(panels)
-    for (workers, points), color, marker in zip(
-        sorted(runs.items()), COLORS, MARKERS, strict=False
+    for row, ((workers, points), color, marker) in enumerate(
+        zip(sorted(runs.items()), COLORS, MARKERS, strict=False)
     ):
         rates = [_number(p["offered_rps"]) for p in points]
         for ax, name in zip(axes, ("p50", "p95", "p99"), strict=True):
@@ -61,31 +78,64 @@ def _capacity(data: Path, out: Path) -> None:
                 for p in points
             ]
             ax.plot(rates, values, color=color, marker=marker, label=f"Воркеров: {workers}")
-            limited = [
-                (x, y)
-                for x, y, p in zip(rates, values, points, strict=True)
-                if p["generator_limited"]
-            ]
-            if limited:
-                lx, ly = zip(*limited, strict=True)
-                ax.scatter(lx, ly, color="#1d1e23", marker="x", zorder=4)
+            _mark_flags(ax, rates, values, points)
+            for x, y, point in zip(rates, values, points, strict=True):
+                if math.isnan(y):
+                    ax.text(
+                        x,
+                        0.04 + row * 0.07,
+                        str(workers),
+                        transform=ax.get_xaxis_transform(),
+                        ha="center",
+                        va="bottom",
+                        color=color,
+                        fontsize=9,
+                    )
+                    if point["generator_limited"]:
+                        ax.scatter(
+                            x,
+                            0.08 + row * 0.07,
+                            transform=ax.get_xaxis_transform(),
+                            color="#1d1e23",
+                            marker="x",
+                            zorder=5,
+                        )
         completed = [_number(p["achieved_rps"]) for p in points]
         target.plot(rates, completed, color=color, marker=marker, label=f"Воркеров: {workers}")
-        limited = [
-            (x, y)
-            for x, y, p in zip(rates, completed, points, strict=True)
-            if p["generator_limited"]
-        ]
-        if limited:
-            lx, ly = zip(*limited, strict=True)
-            target.scatter(lx, ly, color="#1d1e23", marker="x", zorder=4)
+        _mark_flags(target, rates, completed, points)
     for ax, name in zip(axes, ("p50", "p95", "p99"), strict=True):
         _x_axis(ax, frequencies)
         ax.set_title(name)
         ax.set_yscale("log")
         ax.axhline(50, color="#5d6471", linestyle="--", label="Бюджет 50 мс")
-    axes[0].set_ylabel("Задержка от планового прихода, мс")
-    axes[-1].legend(frameon=False, loc="upper left", fontsize=8)
+    axes[0].set_ylabel("Задержка штатных ответов, мс")
+    flags = [
+        Line2D([], [], marker="x", color="#1d1e23", linestyle="none", label="Генератор отстал"),
+        Line2D(
+            [],
+            [],
+            marker="D",
+            markerfacecolor="none",
+            color=FAILURE_COLOR,
+            linestyle="none",
+            label="Ошибки от 1%",
+        ),
+    ]
+    if any(point["client_ms"] is None for points in runs.values() for point in points):
+        flags_latency = [
+            *flags,
+            Line2D([], [], linestyle="none", label="Цифра внизу — воркеры без штатных ответов"),
+        ]
+    else:
+        flags_latency = flags
+    handles, _ = axes[-1].get_legend_handles_labels()
+    latency.legend(
+        handles=[*handles, *flags_latency],
+        frameon=False,
+        loc="outside lower center",
+        ncol=3,
+        fontsize=8,
+    )
     latency.savefig(out / "load_latency.png", dpi=160)
     plt.close(latency)
 
@@ -97,7 +147,8 @@ def _capacity(data: Path, out: Path) -> None:
     target.set_yticks([0, *frequencies])
     target.yaxis.set_major_formatter(ScalarFormatter())
     target.set_ylabel("Успешных ответов за секунду")
-    target.legend(frameon=False, loc="upper left")
+    handles, _ = target.get_legend_handles_labels()
+    target.legend(handles=[*handles, *flags], frameon=False, loc="upper left")
     throughput.savefig(out / "load_throughput.png", dpi=160)
     plt.close(throughput)
 
