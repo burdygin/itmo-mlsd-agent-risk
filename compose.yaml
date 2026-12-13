@@ -36,8 +36,15 @@ services:
           CMD,
           python,
           -c,
-          "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/healthz', timeout=1).close()",
+          "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/readyz', timeout=1).close()",
         ]
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    networks: [evaluation, default]
 networks:
   evaluation:
     internal: true

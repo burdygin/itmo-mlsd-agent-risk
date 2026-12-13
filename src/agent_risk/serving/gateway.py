@@ -4,11 +4,14 @@ import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from enum import IntEnum
 from time import monotonic
 from typing import Annotated
 
 import httpx
 from fastapi import Depends, FastAPI, Response
+from fastapi.responses import JSONResponse
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import ValidationError
 
 from agent_risk.catalog import TOOLS, Effect
@@ -29,7 +32,7 @@ from agent_risk.serving.contracts import (
     ToolCallRequest,
     bounded_body,
 )
-from agent_risk.serving.observability import AuditSink, audit_sink, emit_decision
+from agent_risk.serving.observability import AuditSink, GatewayMetrics, audit_sink, emit_decision
 
 _CLIENT_REFUSALS = frozenset(
     {
@@ -40,6 +43,12 @@ _CLIENT_REFUSALS = frozenset(
         Reason.UNSEEN_CATEGORY,
     }
 )
+
+
+class CircuitState(IntEnum):
+    CLOSED = 0
+    OPEN = 1
+    HALF_OPEN = 2
 
 
 @dataclass(slots=True)
@@ -53,10 +62,19 @@ class CircuitBreaker:
     open_until: float | None = None
     probing: bool = False
 
+    @property
+    def state(self) -> CircuitState:
+        if self.open_until is None:
+            return CircuitState.CLOSED
+        if self.probing or self.clock() >= self.open_until:
+            return CircuitState.HALF_OPEN
+        return CircuitState.OPEN
+
     def permit(self) -> int | None:
-        if self.open_until is not None:
-            if self.clock() < self.open_until or self.probing:
-                return None
+        state = self.state
+        if self.probing or state is CircuitState.OPEN:
+            return None
+        if state is CircuitState.HALF_OPEN:
             self.probing = True
         return self.generation
 
@@ -148,8 +166,10 @@ def create_app(
     config = settings if settings is not None else GatewayConfig.from_env()
     risk = risk_settings if risk_settings is not None else read_config(config_path())
     sink = audit if audit is not None else audit_sink("gateway")
-    client: httpx.AsyncClient
+    client: httpx.AsyncClient | None = None
     breaker = CircuitBreaker(config, clock)
+    metrics = GatewayMetrics()
+    metrics.circuit_state.set_function(lambda: breaker.state)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -159,14 +179,27 @@ def create_app(
             transport=transport,
             trust_env=False,
             timeout=None,
-        ) as client:
-            yield
+        ) as opened:
+            client = opened
+            try:
+                yield
+            finally:
+                client = None
 
     app = FastAPI(title="Mock tool gateway", lifespan=lifespan)
 
     @app.get("/healthz")
     async def health() -> dict[str, bool]:
         return {"alive": True}
+
+    @app.get("/readyz")
+    async def readiness() -> JSONResponse:
+        ready = client is not None and not client.is_closed
+        return JSONResponse({"ready": ready}, status_code=200 if ready else 503)
+
+    @app.get("/metrics")
+    async def prometheus_metrics() -> Response:
+        return Response(generate_latest(metrics.registry), media_type=CONTENT_TYPE_LATEST)
 
     @app.post("/v1/tool-calls", response_model=GatewayReply)
     async def tool_call(
@@ -190,13 +223,16 @@ def create_app(
                 request_id = request.request_id
                 if request.features.tool not in request.allowed_tools:
                     route, reason = Route.DENY, Reason.IAM_DENIED
+                elif client is None or client.is_closed:
+                    route, reason = Route.HOLD, Reason.SERVICE_ERROR
                 elif (permit := breaker.permit()) is None:
                     route, reason = Route.HOLD, Reason.CIRCUIT_OPEN
                 else:
                     try:
-                        scored = await _get_score(
-                            client, request.score_request(), risk, config.timeout_ms
-                        )
+                        with metrics.latency.labels("sidecar").time():
+                            scored = await _get_score(
+                                client, request.score_request(), risk, config.timeout_ms
+                            )
                     except Refusal as error:
                         route, reason = Route.HOLD, error.reason
                         breaker.complete(permit, failed=True)
@@ -210,6 +246,8 @@ def create_app(
                         )
         reply = GatewayReply(request_id=request_id, route=route, reason=reason, score=scored)
         emit_decision(sink, "gateway", reply, request.features if request else None)
+        tool = TOOLS.get(request.features.tool) if request else None
+        metrics.record(reply, tool.effect if tool else None, body.started)
         return reply
 
     return app

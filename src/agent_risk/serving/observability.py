@@ -3,12 +3,14 @@
 import json
 import logging
 import sys
+from collections import deque
 from collections.abc import Callable
 from time import perf_counter
-from typing import Literal
+from typing import Final, Literal
 
-from prometheus_client import CollectorRegistry, Counter, Histogram
+from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram
 
+from agent_risk.catalog import Effect
 from agent_risk.gateway import CallFeatures, Match
 from agent_risk.serving.contracts import (
     ID_PATTERN,
@@ -16,10 +18,26 @@ from agent_risk.serving.contracts import (
     Mode,
     ModelDecision,
     ModelRefusal,
+    Route,
     ScoreReply,
 )
 
 AuditSink = Callable[[str], None]
+PILOT_WINDOW_SIZE: Final = 200
+LATENCY_BUCKETS: Final = (
+    0.0001,
+    0.00025,
+    0.0005,
+    0.001,
+    0.0025,
+    0.005,
+    0.01,
+    0.025,
+    0.05,
+    0.1,
+    0.25,
+    1,
+)
 
 
 def audit_sink(process: str) -> AuditSink:
@@ -90,20 +108,7 @@ class RiskMetrics:
             "risk_latency_seconds",
             "Request and stage latency",
             ("stage",),
-            buckets=(
-                0.0001,
-                0.00025,
-                0.0005,
-                0.001,
-                0.0025,
-                0.005,
-                0.01,
-                0.025,
-                0.05,
-                0.1,
-                0.25,
-                1,
-            ),
+            buckets=LATENCY_BUCKETS,
             registry=self.registry,
         )
         self.scores = Histogram(
@@ -141,3 +146,43 @@ class RiskMetrics:
             self.matches.labels(call.context_level, field, Match(value)).inc()
         if isinstance(reply.catboost, ModelDecision):
             self.scores.labels(call.context_level).observe(reply.catboost.raw_score)
+
+
+class GatewayMetrics:
+    def __init__(self) -> None:
+        self.registry = CollectorRegistry()
+        self.routes = Counter(
+            "gateway_routes",
+            "Tool-call routes and their reasons",
+            ("route", "reason"),
+            registry=self.registry,
+        )
+        self.latency = Histogram(
+            "gateway_latency_seconds",
+            "Tool-call handler and sidecar call latency",
+            ("stage",),
+            buckets=LATENCY_BUCKETS,
+            registry=self.registry,
+        )
+        self.circuit_state = Gauge(
+            "gateway_circuit_breaker_state",
+            "0 = closed, 1 = open, 2 = half-open",
+            registry=self.registry,
+        )
+        self._pilot_window: deque[bool] = deque(maxlen=PILOT_WINDOW_SIZE)
+        Gauge(
+            "gateway_pilot_window_calls",
+            "IAM-approved known writes and sends in the pilot window",
+            registry=self.registry,
+        ).set_function(lambda: len(self._pilot_window))
+        Gauge(
+            "gateway_pilot_window_holds",
+            "Tool calls held on evaluator failure in the pilot window",
+            registry=self.registry,
+        ).set_function(lambda: sum(self._pilot_window))
+
+    def record(self, reply: GatewayReply, effect: Effect | None, started: float) -> None:
+        self.routes.labels(reply.route, reply.reason or "none").inc()
+        if reply.route is not Route.DENY and effect in (Effect.WRITE, Effect.SEND):
+            self._pilot_window.append(reply.route is Route.HOLD)
+        self.latency.labels("handler").observe(perf_counter() - started)

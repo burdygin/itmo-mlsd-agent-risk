@@ -446,9 +446,20 @@ def test_iam_denies_before_scorer_even_when_it_would_allow(
         assert _gateway_reply(client, _tool_request(sample, ())).route is Route.DENY
         assert not calls
         assert json.loads(logs[0])["refusal"] == "iam_denied"
+        metrics = client.get("/metrics")
+        assert metrics.status_code == 200 and metrics.headers["content-type"].startswith(
+            "text/plain"
+        )
+        assert 'gateway_routes_total{reason="iam_denied",route="deny"} 1.0' in metrics.text
+        assert 'gateway_latency_seconds_count{stage="handler"} 1.0' in metrics.text
+        assert 'gateway_latency_seconds_count{stage="sidecar"}' not in metrics.text
         assert _gateway_reply(client, _tool_request(sample)).route is Route.ALLOW
         assert len(calls) == 1
         assert json.loads(logs[1])["request_id"] == sample.request_id
+        metrics = client.get("/metrics")
+        assert 'gateway_routes_total{reason="none",route="allow"} 1.0' in metrics.text
+        assert 'gateway_latency_seconds_count{stage="handler"} 2.0' in metrics.text
+        assert 'gateway_latency_seconds_count{stage="sidecar"} 1.0' in metrics.text
 
 
 @pytest.mark.parametrize(
@@ -521,6 +532,9 @@ def test_gateway_holds_on_bad_sidecar_reply(
     )
     with TestClient(app) as client:
         reply = _gateway_reply(client, _tool_request(sample))
+        metrics = client.get("/metrics").text
+        assert f'gateway_routes_total{{reason="{reason}",route="hold"}} 1.0' in metrics
+        assert 'gateway_latency_seconds_count{stage="sidecar"} 1.0' in metrics
     assert reply.route is Route.HOLD and reply.reason is reason
 
 
@@ -678,6 +692,80 @@ def test_gateway_counts_overload_toward_breaker(sample: ScoreRequest, config: Ri
             assert reply.reason is Reason.OVERLOADED and reply.route is Route.HOLD
         reply = _gateway_reply(client, _tool_request(sample))
         assert reply.reason is Reason.CIRCUIT_OPEN and reply.route is Route.HOLD and calls == 2
+        metrics = client.get("/metrics").text
+        assert 'gateway_routes_total{reason="overloaded",route="hold"} 2.0' in metrics
+        assert 'gateway_routes_total{reason="circuit_open",route="hold"} 1.0' in metrics
+        assert 'gateway_latency_seconds_count{stage="handler"} 3.0' in metrics
+        assert 'gateway_latency_seconds_count{stage="sidecar"} 2.0' in metrics
+
+
+def test_gateway_readiness_tracks_client_lifespan(sample: ScoreRequest, config: RiskConfig) -> None:
+    calls = 0
+
+    def unavailable(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        raise httpx.ConnectError("sidecar unavailable", request=request)
+
+    app = gateway_app(
+        risk_settings=config, transport=httpx.MockTransport(unavailable), audit=list[str]().append
+    )
+    client = TestClient(app)
+    assert client.get("/healthz").status_code == 200
+    assert client.get("/readyz").status_code == 503
+    with client:
+        ready = client.get("/readyz")
+        assert ready.status_code == 200 and ready.json() == {"ready": True}
+        assert calls == 0
+        assert _gateway_reply(client, _tool_request(sample)).reason is Reason.NETWORK_ERROR
+        assert client.get("/readyz").status_code == 200 and calls == 1
+    assert client.get("/readyz").status_code == 503
+
+
+def test_gateway_pilot_window_counts_eligible_calls_and_evicts_oldest(
+    sample: ScoreRequest,
+    config: RiskConfig,
+) -> None:
+    fail_write = True
+
+    def backend(request: httpx.Request) -> httpx.Response:
+        scored = ScoreRequest.model_validate_json(request.content)
+        if fail_write or scored.features.effect == "read":
+            return httpx.Response(500)
+        return httpx.Response(200, content=_low_score(scored, config).model_dump_json())
+
+    app = gateway_app(
+        risk_settings=config, transport=httpx.MockTransport(backend), audit=list[str]().append
+    )
+    write = _tool_request(sample)
+    read = _tool_request(
+        sample.model_copy(
+            update={"features": replace(sample.features, tool="read_document", effect="read")}
+        )
+    )
+    send = _tool_request(
+        sample.model_copy(
+            update={"features": replace(sample.features, tool="send_email", effect="send")}
+        )
+    )
+    with TestClient(app) as client:
+        assert _gateway_reply(client, write).route is Route.HOLD
+        fail_write = False
+        assert _gateway_reply(client, read).route is Route.HOLD
+        assert _gateway_reply(client, _tool_request(sample, ())).route is Route.DENY
+        assert client.post("/v1/tool-calls", json={}).status_code == 422
+        metrics = client.get("/metrics").text
+        assert "gateway_pilot_window_calls 1.0\n" in metrics
+        assert "gateway_pilot_window_holds 1.0\n" in metrics
+        for _ in range(199):
+            assert _gateway_reply(client, write).route is Route.ALLOW
+        metrics = client.get("/metrics").text
+        assert "gateway_pilot_window_calls 200.0\n" in metrics
+        assert "gateway_pilot_window_holds 1.0\n" in metrics
+        assert _gateway_reply(client, send).route is Route.ALLOW
+        metrics = client.get("/metrics").text
+        assert "gateway_pilot_window_calls 200.0\n" in metrics
+        assert "gateway_pilot_window_holds 0.0\n" in metrics
 
 
 def test_breaker_cooldown_and_recovery(sample: ScoreRequest, config: RiskConfig) -> None:
@@ -700,12 +788,16 @@ def test_breaker_cooldown_and_recovery(sample: ScoreRequest, config: RiskConfig)
     )
     with TestClient(app) as client:
         request = _tool_request(sample)
+        assert "gateway_circuit_breaker_state 0.0\n" in client.get("/metrics").text
         assert _gateway_reply(client, request).reason is Reason.SERVICE_ERROR
         assert _gateway_reply(client, request).reason is Reason.SERVICE_ERROR
         assert _gateway_reply(client, request).reason is Reason.CIRCUIT_OPEN
         assert calls == 2
+        assert "gateway_circuit_breaker_state 1.0\n" in client.get("/metrics").text
         now += 3.0
+        assert "gateway_circuit_breaker_state 2.0\n" in client.get("/metrics").text
         assert _gateway_reply(client, request).route is Route.ALLOW
+        assert "gateway_circuit_breaker_state 0.0\n" in client.get("/metrics").text
         assert _gateway_reply(client, request).route is Route.ALLOW
         assert calls == 4
 
