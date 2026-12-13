@@ -37,7 +37,7 @@ class CatModel(Protocol):
 
     def save_model(self, fname: str, *, format: str) -> None: ...
 
-    def load_model(self, fname: str, *, format: str) -> object: ...
+    def load_model(self, *, blob: bytes, format: str) -> object: ...
 
     def get_feature_importance(self, data: object, *, type: str, thread_count: int) -> object: ...
 
@@ -136,7 +136,7 @@ def save_cat(model: CatModel, path: Path) -> None:
     model.save_model(str(path), format="cbm")
 
 
-def load_cat(path: Path) -> CatModel:
+def load_cat(binary: bytes) -> CatModel:
     model = cast(CatModel, CatBoostClassifier())
-    model.load_model(str(path), format="cbm")
+    model.load_model(blob=binary, format="cbm")
     return model

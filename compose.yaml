@@ -1,0 +1,39 @@
+services:
+  risk:
+    build: .
+    image: agent-risk:hw4
+    environment:
+      RISK_MODE: ${RISK_MODE:-shadow}
+    networks: [evaluation]
+  gateway:
+    image: agent-risk:hw4
+    command:
+      [
+        uvicorn,
+        "agent_risk.serving.gateway:create_app",
+        --factory,
+        --host,
+        0.0.0.0,
+        --port,
+        "8000",
+        --no-access-log,
+      ]
+    environment:
+      RISK_URL: http://risk:8001
+    depends_on:
+      risk:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks: [default, evaluation]
+    healthcheck:
+      test:
+        [
+          CMD,
+          python,
+          -c,
+          "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/healthz', timeout=1).close()",
+        ]
+networks:
+  evaluation:
+    internal: true

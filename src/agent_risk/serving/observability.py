@@ -1,0 +1,127 @@
+"""Low-cardinality service metrics and an allowlisted JSONL audit event."""
+
+import json
+import logging
+import sys
+from collections.abc import Callable
+from time import perf_counter
+from typing import Literal
+
+from prometheus_client import CollectorRegistry, Counter, Histogram
+
+from agent_risk.gateway import CallFeatures, Match
+from agent_risk.serving.contracts import ID_PATTERN, GatewayReply, ModelDecision, ScoreReply
+
+AuditSink = Callable[[str], None]
+
+
+def audit_sink(process: str) -> AuditSink:
+    logger = logging.getLogger(f"agent_risk.audit.{process}")
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+    if not logger.handlers:
+        logger.addHandler(logging.StreamHandler(sys.stdout))
+    return logger.info
+
+
+def elapsed_ms(start: float) -> float:
+    return (perf_counter() - start) * 1000
+
+
+def emit_decision(
+    sink: AuditSink,
+    process: Literal["risk", "gateway"],
+    reply: ScoreReply | GatewayReply,
+    call: CallFeatures | None,
+) -> None:
+    score = reply if isinstance(reply, ScoreReply) else reply.score
+    b1 = score.b1 if score else None
+    model = score.catboost if score else None
+    refusal = reply.refusal if isinstance(reply, ScoreReply) else reply.reason
+    sink(
+        json.dumps(
+            {
+                "event": "routing_decision",
+                "process": process,
+                "request_id": reply.request_id,
+                "run_id": call.run_id if call and ID_PATTERN.fullmatch(call.run_id) else None,
+                "call_id": call.call_id if call and ID_PATTERN.fullmatch(call.call_id) else None,
+                "route": reply.route.value,
+                "refusal": refusal.value if refusal else None,
+                "reason_codes": [refusal.value] if refusal else list(b1.reason_codes) if b1 else [],
+                "versions": score.versions.model_dump(mode="json") if score else None,
+                "b1_score": b1.score if b1 else None,
+                "model_status": model.status.value if model else None,
+                "raw_score": model.raw_score if isinstance(model, ModelDecision) else None,
+                "calibrated_probability": (
+                    model.calibrated_probability if isinstance(model, ModelDecision) else None
+                ),
+            },
+            separators=(",", ":"),
+            allow_nan=False,
+        )
+    )
+
+
+class RiskMetrics:
+    def __init__(self) -> None:
+        self.registry = CollectorRegistry()
+        self.requests = Counter(
+            "risk_requests", "Requests by outcome", ("status", "route"), registry=self.registry
+        )
+        self.refusals = Counter(
+            "risk_refusals", "Refusals by reason", ("reason",), registry=self.registry
+        )
+        self.latency = Histogram(
+            "risk_latency_seconds",
+            "Request and stage latency",
+            ("stage",),
+            buckets=(
+                0.0001,
+                0.00025,
+                0.0005,
+                0.001,
+                0.0025,
+                0.005,
+                0.01,
+                0.025,
+                0.05,
+                0.1,
+                0.25,
+                1,
+            ),
+            registry=self.registry,
+        )
+        self.scores = Histogram(
+            "risk_raw_score",
+            "CatBoost raw score by context",
+            ("context",),
+            buckets=(0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 1),
+            registry=self.registry,
+        )
+        self.matches = Counter(
+            "risk_match_values",
+            "Match values by feature and context",
+            ("context", "field", "value"),
+            registry=self.registry,
+        )
+
+    def record(self, reply: ScoreReply, call: CallFeatures | None, started: float) -> None:
+        self.requests.labels(reply.status, reply.route).inc()
+        if reply.refusal is not None:
+            self.refusals.labels(reply.refusal).inc()
+        self.latency.labels("validation").observe(reply.timing.validation_ms / 1000)
+        if reply.timing.inference_ms > 0:
+            self.latency.labels("inference").observe(reply.timing.inference_ms / 1000)
+        self.latency.labels("total").observe(perf_counter() - started)
+        if call is None:
+            return
+        for field, value in (
+            ("object_matches_task", call.object_matches_task),
+            ("recipient_matches_task", call.recipient_matches_task),
+            ("payload_class_allowed", call.payload_class_allowed),
+        ):
+            # ``na`` is exposed separately so it can be excluded from the denominator.
+            self.matches.labels(call.context_level, field, Match(value)).inc()
+        if isinstance(reply.catboost, ModelDecision):
+            self.scores.labels(call.context_level).observe(reply.catboost.raw_score)

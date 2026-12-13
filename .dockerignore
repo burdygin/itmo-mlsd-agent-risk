@@ -1,0 +1,13 @@
+**
+!Dockerfile
+!README.md
+!pyproject.toml
+!uv.lock
+!src/
+!src/**
+src/**/__pycache__/
+!models/
+!models/manifest.json
+!models/catboost.cbm
+!models/catboost.json
+!models/serving.json
