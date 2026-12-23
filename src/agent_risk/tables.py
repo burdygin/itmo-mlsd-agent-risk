@@ -5,7 +5,7 @@ import gzip
 import hashlib
 import io
 import json
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import astuple, fields, is_dataclass
 from pathlib import Path
 from typing import TypeAlias
@@ -40,15 +40,23 @@ def write_rows(path: Path, rows: Sequence[object], row_type: type) -> str:
         values: tuple[Scalar, ...] = astuple(row)
         writer.writerow([_cell(v) for v in values])
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as gz:
+    raw = io.BytesIO()
+    with gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as gz:
         gz.write(buffer.getvalue().encode("utf-8"))
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    compressed = raw.getvalue()
+    path.write_bytes(compressed)
+    return hashlib.sha256(compressed).hexdigest()
 
 
 def read_rows(path: Path) -> list[dict[str, str]]:
     """Read a gzip CSV written by :func:`write_rows`."""
+    return list(iter_rows(path))
+
+
+def iter_rows(path: Path) -> Iterator[dict[str, str]]:
+    """Stream gzip CSV rows when selecting one subset of an older table."""
     with gzip.open(path, "rt", encoding="utf-8", newline="") as fh:
-        return list(csv.DictReader(fh))
+        yield from csv.DictReader(fh)
 
 
 def _flag(value: str) -> bool:

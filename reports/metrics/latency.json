@@ -1,0 +1,31 @@
+{
+  "dataset_manifest_sha256": "c7816033c7defed65557c19932377b9fcdaef752c0f849d1e3f92890fe8abee3",
+  "model_file_sha256": {
+    "lr.json": "de816a76573c0653670b5094f94f75f25470d7a3b143e803031d4ade363cf60c",
+    "catboost.cbm": "2f311cf057505ed9b7674367e3d238973da4f98bf4a58c729ee1d3956a8091be",
+    "catboost.json": "d4e6e57763df8f4ee3700cfdbc4a52ed67a9c757010a93cbf4cc79c6c1dfb769",
+    "cat_no_tool.cbm": "878714d4181e6498472a6c48d3cbdfc7ac2c6ead2bf7e6d6bf04b851291d298e",
+    "cat_no_tool.json": "f6ab7d1e5c1fd77ae87cd8c422bed6cb0c969d5c77c95882345caa4f6f6cda57",
+    "cat_no_history.cbm": "fe5b10b6d44c88a032d9ecef8d9d7461e8926426536ed1f075001f9fa50547f5",
+    "cat_no_history.json": "b7c76b0b7a416954ad73c228c5b194b27ef0038e728bf9cfb139e87a666753cc"
+  },
+  "split": "validation",
+  "input_calls": 1324,
+  "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "python": "3.13.13",
+  "catboost_threads": 2,
+  "warmup_calls_per_model": 100,
+  "timed_calls_per_model": 1000,
+  "batch_size": 1,
+  "measurement_scope": "feature encoding, inference and calibration; models preloaded",
+  "models": {
+    "lr": {
+      "p50_ms": 0.025958,
+      "p95_ms": 0.0590851
+    },
+    "catboost": {
+      "p50_ms": 0.076916,
+      "p95_ms": 0.26455624999999994
+    }
+  }
+}
