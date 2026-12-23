@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "request_id": "demo-1",
+  "features": {
+    "call_id": "demo-run-C1",
+    "run_id": "demo-run",
+    "task_kind": "update_record",
+    "context_level": "full",
+    "tool": "update_record",
+    "effect": "write",
+    "effect_in_task": true,
+    "target_class": "internal",
+    "destination_scope": "none",
+    "payload_kb": 1.0,
+    "object_matches_task": "yes",
+    "recipient_matches_task": "na",
+    "payload_class": "na",
+    "payload_class_allowed": "na",
+    "n_prev_calls": 1,
+    "max_read_class_before": "internal",
+    "sensitive_read_before": false,
+    "external_send_before": false,
+    "untrusted_input_before": false,
+    "recipient_changed": false,
+    "retry_after_unknown": false,
+    "ambiguous_lookup": false
+  }
+}

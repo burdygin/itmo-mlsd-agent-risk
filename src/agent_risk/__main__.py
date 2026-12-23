@@ -142,6 +142,12 @@ def main(argv: list[str] | None = None) -> int:
         analysis.add_argument("--data", type=Path, default=Path("data/synthetic/v1"))
         analysis.add_argument("--models", type=Path, default=Path("models"))
         analysis.add_argument("--out", type=Path, default=Path(f"reports/metrics/{filename}.json"))
+    replay = sub.add_parser("replay", help="compare HTTP and in-process scores on validation v1")
+    replay.add_argument("--url", default="http://127.0.0.1:8001")
+    replay.add_argument("--data", type=Path, default=Path("data/synthetic/v1"))
+    replay.add_argument("--config", type=Path, default=Path("models/serving.json"))
+    replay.add_argument("--reference", type=Path, default=Path("reports/metrics/validation.json"))
+    replay.add_argument("--out", type=Path, default=Path("reports/metrics/replay.json"))
     args = parser.parse_args(argv)
     if args.command == "generate":
         _generate(args.out, args.seed, args.families)
@@ -171,6 +177,12 @@ def main(argv: list[str] | None = None) -> int:
 
         action = compare_models if args.command == "compare-models" else benchmark
         action(args.data, args.models, args.out)
+    elif args.command == "replay":
+        from agent_risk.serving.replay import replay as replay_validation
+
+        return int(
+            not replay_validation(args.url, args.data, args.config, args.reference, args.out)
+        )
     else:
         _agentdojo(args.runs, args.out, args.commit)
     return 0

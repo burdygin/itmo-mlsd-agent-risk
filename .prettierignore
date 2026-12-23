@@ -4,3 +4,4 @@ data/
 # Generated JSON has a canonical byte hash.
 models/*.json
 reports/metrics/*.json
+reports/metrics/load/*.json
