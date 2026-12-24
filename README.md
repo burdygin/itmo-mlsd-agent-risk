@@ -19,7 +19,7 @@
 требуют согласования с руководителем. Дизайн не объявляет эту ML-часть требованием
 команды проекта 604.
 
-**Состояние: итоговая редакция, ДЗ1–ДЗ4 объединены в `main`.** На синтетике v1 обучены логистическая регрессия и CatBoost (ДЗ3).
+**Состояние.** На синтетике v1 обучены логистическая регрессия и CatBoost.
 Замороженный CatBoost работает в сервисе оценки рядом с макетом шлюза: шлюз проверяет
 допуск IAM и запрашивает оценку по HTTP. В режиме `shadow` маршрут задаёт B1, а CatBoost
 оценивает тот же вызов для журнала. По нагрузочным тестам в Colab один процесс шлюза с одним
@@ -30,8 +30,8 @@
 - [Дизайн системы](docs/ml_system_design_doc.md): цели, требования, scope,
   предпосылки, ML-задача, данные, модели, подготовка пилота, внедрение, дообучение и развитие.
 - [Отчёт EDA](reports/eda.md): состав, качество и выводы по обоим наборам.
-- [Отчёт ДЗ3](reports/models.md) с метриками, сравнениями и разбором ошибок.
-- [Отчёт ДЗ4](reports/serving.md): сервис оценки, макет шлюза, API и нагрузочное тестирование.
+- [Отчёт о моделях](reports/models.md) с метриками, сравнениями и разбором ошибок.
+- [Отчёт о сервисе](reports/serving.md): сервис оценки, макет шлюза, API и нагрузочное тестирование.
 - [Источники](docs/sources.md): условия ДЗ1–ДЗ4, занятия курса и основания решений.
 
 ## Локальная работа
@@ -83,7 +83,7 @@ uv run --frozen --group eda jupyter nbconvert --to notebook --execute --inplace 
   notebooks/01_eda_synthetic.ipynb notebooks/02_eda_agentdojo.ipynb
 ```
 
-Ноутбуки ДЗ2 используют замороженный v0. SHA-256 таблиц перечислены в
+Ноутбуки используют замороженный v0. SHA-256 таблиц перечислены в
 [манифесте v0](data/synthetic/v0/manifest.json). Генератор 0.2.0 собирает v1.
 Для пересборки v0 используйте код коммита `ab5318d` из ветки `hw_2` в отдельном
 рабочем дереве.
@@ -110,9 +110,14 @@ uv run --frozen python -m agent_risk agentdojo --runs .cache/agentdojo/runs \
   --out data/external/agentdojo --commit 089ed468cf3ed0322acc66b0211f26d9d90dbf60
 ```
 
-Рисунки отчёта ноутбуки сохраняют в `reports/figures/`.
+Рисунки отчёта ноутбуки сохраняют в `reports/figures/`. Первый ноутбук считает сводки по всем частям
+v0. Чтобы перерисовать графики только по train, без test и challenge:
 
-## ДЗ3
+```bash
+uv run --frozen python notebooks/render_train_figures.py
+```
+
+## Обучение и оценка
 
 ```bash
 uv sync --locked --group ml --python 3.13.13
@@ -126,7 +131,8 @@ uv run --frozen python -m agent_risk evaluate
 в манифест. `audit-data` проверяет train и берёт число семейств test с
 нарушением из манифеста. `train` использует train, `evaluate` фиксирует пороги
 по исходному score один раз на validation. Результаты находятся в
-`reports/metrics/` и `models/`.
+`reports/metrics/` и `models/`. Анализ для пилота — `operator-sensitivity`, `payload-split` и
+`pilot-sizing` — читает замороженные модели и validation.
 
 Четыре команды от генерации до оценки заняли 101,4 с на Apple M3 Pro.
 Обучение с двумя потоками CatBoost заняло 58,0 с. Установка зависимостей
@@ -138,7 +144,7 @@ uv run --frozen python -m agent_risk evaluate
 p50/p95 одиночного инференса после прогрева составили 0,026/0,059 мс
 для LR и 0,077/0,265 мс для CatBoost. [Команда и замер задержки](reports/models.md#задержка-инференса)
 
-## ДЗ4
+## Сервис и нагрузка
 
 В первом терминале запустите сидкар, во втором — шлюз:
 
@@ -149,7 +155,8 @@ uv run --frozen uvicorn agent_risk.serving.gateway:create_app --factory --port 8
 ```
 
 Через Compose оба процесса запускаются командой `docker compose up --build -d`.
-На `127.0.0.1:8000` доступен шлюз. Сидкар доступен из сети Compose.
+На `127.0.0.1:8000` доступен шлюз. Сидкар доступен из сети Compose. Тег образа задаёт
+`RISK_IMAGE_TAG`: с прежним тегом и без `--build` запускается прежний образ вместе с его моделью.
 
 ```bash
 jq '. + {allowed_tools: [.features.tool]}' tests/fixtures/score_request.json \

@@ -1,14 +1,14 @@
 services:
   risk:
     build: .
-    image: agent-risk:hw4
+    image: agent-risk:${RISK_IMAGE_TAG:-dev}
     restart: on-failure
     environment:
       RISK_MODE: ${RISK_MODE:-shadow}
       RISK_MAX_CONCURRENT_REQUESTS: ${RISK_MAX_CONCURRENT_REQUESTS:-}
     networks: [evaluation]
   gateway:
-    image: agent-risk:hw4
+    image: agent-risk:${RISK_IMAGE_TAG:-dev}
     pull_policy: never
     restart: on-failure
     command:
