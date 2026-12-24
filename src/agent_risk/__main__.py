@@ -167,6 +167,19 @@ def main(argv: list[str] | None = None) -> int:
     resources.add_argument("--load", type=Path, default=Path("reports/metrics/load"))
     resources.add_argument("--image", help="built Docker image to take the size from")
     resources.add_argument("--out", type=Path, default=Path("reports/metrics/resources.json"))
+    sizing = sub.add_parser("pilot-sizing", help="sample sizes behind the pilot plan")
+    sizing.add_argument("--data", type=Path, default=Path("data/synthetic/v1"))
+    sizing.add_argument("--models", type=Path, default=Path("models"))
+    sizing.add_argument(
+        "--operating", type=Path, default=Path("reports/metrics/operator_sensitivity.json")
+    )
+    sizing.add_argument("--out", type=Path, default=Path("reports/metrics/pilot_sizing.json"))
+    sizing.add_argument("--icc", type=float, default=0.1, help="correlation within participant")
+    diagnostic = sub.add_parser(
+        "diagnostic-figures", help="redraw reliability and TreeSHAP figures from saved metrics"
+    )
+    diagnostic.add_argument("--metrics", type=Path, default=Path("reports/metrics"))
+    diagnostic.add_argument("--out", type=Path, default=Path("reports/figures"))
     replay = sub.add_parser("replay", help="compare HTTP and in-process scores on validation v1")
     replay.add_argument("--url", default="http://127.0.0.1:8001")
     replay.add_argument("--data", type=Path, default=Path("data/synthetic/v1"))
@@ -214,6 +227,14 @@ def main(argv: list[str] | None = None) -> int:
         from agent_risk.resources import resources as measure_resources
 
         measure_resources(args.data, args.models, args.load, args.out, args.image)
+    elif args.command == "pilot-sizing":
+        from agent_risk.pilot_sizing import pilot_sizing
+
+        pilot_sizing(args.data, args.models, args.operating, args.out, args.icc)
+    elif args.command == "diagnostic-figures":
+        from agent_risk.model_analysis import diagnostic_figures
+
+        diagnostic_figures(args.metrics, args.out)
     elif args.command == "replay":
         from agent_risk.serving.replay import replay as replay_validation
 

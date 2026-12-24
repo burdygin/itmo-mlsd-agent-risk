@@ -341,11 +341,11 @@ def evaluate(
     errors.parent.mkdir(parents=True, exist_ok=True)
     reliability_figure(
         {name: reliability(values) for name, values in scored.items()},
-        figures / "m_reliability.png",
+        figures / "m_reliability.svg",
     )
     analysis = {
         "error_export": write_errors(scored["catboost"], cat_threshold, errors),
-        "shap": shap_analysis(cat, scored["catboost"], cat_threshold, figures / "m_shap.png"),
+        "shap": shap_analysis(cat, scored["catboost"], cat_threshold, figures / "m_shap.svg"),
         "robustness": {
             name: _robustness(values, scored["catboost"], cat_threshold)
             for name, values in alternatives.items()

@@ -10,7 +10,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from agent_risk.dataset import json_mapping, read_json, sha256
+from agent_risk.dataset import Example, json_mapping, read_json, sha256
 from agent_risk.figures import save_svg
 from agent_risk.frozen_analysis import load_validation, raw_threshold
 from agent_risk.metrics import BOOTSTRAP_REPEATS, Scored, decisions, family_draws
@@ -178,16 +178,11 @@ def _figure(
     save_svg(fig, path)
 
 
-def operator_sensitivity(
-    root: Path, models: Path, reference: Path, output: Path, figure: Path
-) -> None:
-    """Recompute frozen operating points on validation and apply the fatigue assumption."""
-    examples, manifest = load_validation(root, models)
-    seed = manifest["seed"]
-    if isinstance(seed, bool) or not isinstance(seed, int):
-        raise ValueError("invalid training seed")
+def frozen_scores(
+    examples: list[Example], manifest: dict[str, object], models: Path
+) -> tuple[dict[str, list[Scored]], dict[str, float]]:
+    """B1, B1+, regression and CatBoost on ``examples`` with their frozen thresholds."""
     frozen = json_mapping(json_mapping(manifest["thresholds"])["fpr_5pct"])
-    documented = json_mapping(json_mapping(read_json(reference))["models"])
     calls = [row.features for row in examples]
     scored: dict[str, list[Scored]] = {
         name: [Scored(row, float(rule(row.features))) for row in examples]
@@ -198,6 +193,19 @@ def operator_sensitivity(
         scores = load_scorer(models, name).predict_raw(calls)
         scored[name] = [Scored(row, score) for row, score in zip(examples, scores, strict=True)]
         thresholds[name] = raw_threshold(frozen, name)
+    return scored, thresholds
+
+
+def operator_sensitivity(
+    root: Path, models: Path, reference: Path, output: Path, figure: Path
+) -> None:
+    """Recompute frozen operating points on validation and apply the fatigue assumption."""
+    examples, manifest = load_validation(root, models)
+    seed = manifest["seed"]
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise ValueError("invalid training seed")
+    documented = json_mapping(json_mapping(read_json(reference))["models"])
+    scored, thresholds = frozen_scores(examples, manifest, models)
     points = {
         name: _point(rows, thresholds[name], documented[name]) for name, rows in scored.items()
     }
