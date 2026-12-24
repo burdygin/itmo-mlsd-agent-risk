@@ -25,9 +25,12 @@ from pydantic import TypeAdapter
 from agent_risk.dataset import json_mapping, read_json, sha256
 from agent_risk.serving.config import config_path, read_config
 from agent_risk.serving.contracts import Route
+from agent_risk.serving.gateway_capacity import summary
 from agent_risk.serving.load_client import SECONDS, TimelineEntry, percentiles
 
 CAPACITY_RATES = (25, 50, 100, 200, 400, 800, 1600)
+GATEWAY_RATES = (50, 100, 200, 400, 800)
+GATEWAY_WORKERS = (1, 2, 4)
 SERVER_THREAD_ENV = {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"}
 TIMELINE = TypeAdapter(list[TimelineEntry])
 
@@ -75,7 +78,9 @@ def _ready_worker(url: str) -> str | None:
         with urlopen(url, timeout=0.3) as response:
             status: object = response.status
             if status == 200:
-                worker: str = response.headers.get("X-Risk-Worker", "gateway")
+                worker: str = response.headers.get("X-Risk-Worker") or response.headers.get(
+                    "X-Gateway-Worker", "unknown"
+                )
                 return worker
     except (URLError, TimeoutError, ConnectionError):
         pass
@@ -400,7 +405,9 @@ def _measure(
     return result
 
 
-def _service_pair(workers: int, affinity: Affinity, limit: int) -> tuple[Service, Service]:
+def _service_pair(
+    workers: int, affinity: Affinity, limit: int, gateway_workers: int = 1
+) -> tuple[Service, Service]:
     risk = Service(
         "agent_risk.serving.risk:create_app",
         _port(),
@@ -417,6 +424,7 @@ def _service_pair(workers: int, affinity: Affinity, limit: int) -> tuple[Service
         gateway_port,
         "/readyz",
         affinity.services,
+        gateway_workers,
         env={
             "RISK_URL": risk.url,
             "RISK_MODE": "shadow",
@@ -534,6 +542,55 @@ def _run_overload(
                     risk.stop()
 
 
+def _run_gateway_capacity(
+    out: Path,
+    data: Path,
+    cpus: list[int],
+    quota: float | None,
+    platform_name: str,
+    revision: str | None,
+    smoke: bool,
+) -> None:
+    effective = min(len(cpus), max(1, int(quota))) if quota is not None else len(cpus)
+    physical = psutil.cpu_count(logical=False) or effective
+    limit = read_config(config_path()).max_concurrent_requests
+    workers = [1] if smoke else list(GATEWAY_WORKERS)
+    env = _environment(cpus, quota, data, platform_name, revision, workers, smoke, False)
+    affinity = _affinity(cpus, effective, 1)
+    env.update(
+        {
+            "max_concurrent_requests": limit,
+            "gateway_workers": workers,
+            "physical_cores": physical,
+            "affinity": asdict(affinity),
+        }
+    )
+    _write(out / "gateway_capacity_environment.json", env)
+    points: dict[int, list[dict[str, object]]] = {}
+    with TemporaryDirectory(prefix="gateway-point-", dir=out) as scratch_dir:
+        scratch = Path(scratch_dir)
+        for count in workers:
+            points[count] = []
+            for rate in (10,) if smoke else GATEWAY_RATES:
+                # Fresh processes: breaker state and leftover work stay within one step.
+                risk, gateway = _service_pair(count, affinity, limit, count)
+                try:
+                    risk.start()
+                    risk.wait_ready()
+                    gateway.start()
+                    gateway.wait_ready()
+                    point = Scenario(
+                        f"gateway-{count}-{rate}", rate, 1.5 if smoke else 30, gateway=True
+                    )
+                    points[count].append(_measure(point, risk, gateway, affinity, data, scratch))
+                finally:
+                    try:
+                        gateway.stop()
+                    finally:
+                        risk.stop()
+                _write(out / "gateway_capacity.json", summary(points, physical))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=Path("reports/metrics/load"))
@@ -550,11 +607,19 @@ def main() -> None:
         action="store_true",
         help="compare overload and recovery with and without admission limits",
     )
+    scenarios.add_argument(
+        "--scenario",
+        choices=("gateway-capacity",),
+        help="step load through the gateway with 1, 2 and 4 processes per service",
+    )
     args = parser.parse_args()
     out: Path = args.out
     data: Path = args.data
     cpus, quota = _available_cpus()
     out.mkdir(parents=True, exist_ok=True)
+    if args.scenario == "gateway-capacity":
+        _run_gateway_capacity(out, data, cpus, quota, args.platform, args.revision, args.smoke)
+        return
     if args.overload_only:
         _run_overload(out, data, cpus, quota, args.platform, args.revision, args.smoke)
         return

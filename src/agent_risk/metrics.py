@@ -194,6 +194,16 @@ def _interval(values: FloatArray) -> dict[str, int | list[float] | None]:
     return {"ci95": interval, "valid_repeats": int(present.size)}
 
 
+def family_draws(
+    rows: list[Scored], threshold: float, seed: int, repeats: int = BOOTSTRAP_REPEATS
+) -> tuple[FloatArray, FloatArray, FloatArray]:
+    """Recall, FPR and q at pi=5% per family resample; the same seed pairs the draws."""
+    families = sorted({item.row.family for item in rows})
+    k = len(families)
+    weights = np.random.default_rng(seed).multinomial(k, np.full(k, 1 / k), size=repeats)
+    return _draw_metrics(weights @ _family_cells(rows, threshold, families))
+
+
 def bootstrap(
     rows: list[Scored],
     threshold: float,
@@ -203,19 +213,14 @@ def bootstrap(
     baseline_threshold: float = 0.5,
     repeats: int = BOOTSTRAP_REPEATS,
 ) -> dict[str, object]:
-    families = sorted({item.row.family for item in rows})
-    if not families:
+    if not rows:
         return {}
-    k = len(families)
-    weights = np.random.default_rng(seed).multinomial(k, np.full(k, 1 / k), size=repeats)
-    recall, fpr, q = _draw_metrics(weights @ _family_cells(rows, threshold, families))
+    recall, fpr, q = family_draws(rows, threshold, seed, repeats)
     if baseline is None:
         return {"recall": _interval(recall), "fpr": _interval(fpr), "q_at_5pct": _interval(q)}
     if [item.row for item in rows] != [item.row for item in baseline]:
         raise ValueError("paired bootstrap requires identical rows in the same order")
-    base_recall, base_fpr, _ = _draw_metrics(
-        weights @ _family_cells(baseline, baseline_threshold, families)
-    )
+    base_recall, base_fpr, _ = family_draws(baseline, baseline_threshold, seed, repeats)
     return {"delta_recall": _interval(recall - base_recall), "delta_fpr": _interval(fpr - base_fpr)}
 
 

@@ -1,0 +1,73 @@
+{
+  "started_utc_plus_3": "2026-12-24T02:52:30.486683+03:00",
+  "run_platform": "Google Colab CPU high-mem",
+  "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+  "python": "3.12.3",
+  "revision": "HEAD 04b663f4c4e4d9277bb1172facd4f65465249ae0 + uncommitted; bundle sha256 b1b32794ca8c37578169808836e00d8aef98c4f7b04ac0963555f489dcd485c9",
+  "smoke": false,
+  "steady_only": false,
+  "risk_workers": [
+    1,
+    2,
+    4
+  ],
+  "nproc": "1",
+  "lscpu": "Architecture:                            x86_64\nCPU op-mode(s):                          32-bit, 64-bit\nAddress sizes:                           46 bits physical, 48 bits virtual\nByte Order:                              Little Endian\nCPU(s):                                  8\nOn-line CPU(s) list:                     0-7\nVendor ID:                               GenuineIntel\nModel name:                              Intel(R) Xeon(R) CPU @ 2.20GHz\nCPU family:                              6\nModel:                                   79\nThread(s) per core:                      2\nCore(s) per socket:                      4\nSocket(s):                               1\nStepping:                                0\nBogoMIPS:                                4400.30\nFlags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm constant_tsc rep_good nopl xtopology nonstop_tsc cpuid tsc_known_freq pni pclmulqdq ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch ssbd ibrs ibpb stibp fsgsbase tsc_adjust bmi1 hle avx2 smep bmi2 erms invpcid rtm rdseed adx smap xsaveopt arat md_clear arch_capabilities\nHypervisor vendor:                       KVM\nVirtualization type:                     full\nL1d cache:                               128 KiB (4 instances)\nL1i cache:                               128 KiB (4 instances)\nL2 cache:                                1 MiB (4 instances)\nL3 cache:                                55 MiB (1 instance)\nNUMA node(s):                            1\nNUMA node0 CPU(s):                       0-7\nVulnerability Gather data sampling:      Not affected\nVulnerability Indirect target selection: Vulnerable\nVulnerability Itlb multihit:             Not affected\nVulnerability L1tf:                      Mitigation; PTE Inversion\nVulnerability Mds:                       Vulnerable; SMT Host state unknown\nVulnerability Meltdown:                  Vulnerable\nVulnerability Mmio stale data:           Vulnerable\nVulnerability Reg file data sampling:    Not affected\nVulnerability Retbleed:                  Vulnerable\nVulnerability Spec rstack overflow:      Not affected\nVulnerability Spec store bypass:         Vulnerable\nVulnerability Spectre v1:                Vulnerable: __user pointer sanitization and usercopy barriers only; no swapgs barriers\nVulnerability Spectre v2:                Vulnerable; IBPB: disabled; STIBP: disabled; PBRSB-eIBRS: Not affected; BHI: Vulnerable\nVulnerability Srbds:                     Not affected\nVulnerability Tsa:                       Not affected\nVulnerability Tsx async abort:           Vulnerable\nVulnerability Vmscape:                   Not affected",
+  "logical_cpu_ids": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "cpu_quota_cores": null,
+  "memory_mib": 52214.04296875,
+  "server_thread_environment": {
+    "OMP_NUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1"
+  },
+  "packages": {
+    "agent-risk": "0.1.0",
+    "aiohttp": "3.14.5",
+    "catboost": "1.2.8",
+    "fastapi": "0.168.0",
+    "httpx": "0.29.0",
+    "numpy": "2.5.4",
+    "prometheus-client": "0.26.0",
+    "psutil": "7.2.2",
+    "pydantic": "2.14.4",
+    "scikit-learn": "1.8.0",
+    "scipy": "1.18.1",
+    "starlette": "1.10.0",
+    "uvicorn": "0.56.0"
+  },
+  "data_manifest_sha256": "c7816033c7defed65557c19932377b9fcdaef752c0f849d1e3f92890fe8abee3",
+  "validation_calls_sha256": "fca165a1fe43a7eeef6f42d9071fa45913473388ad6f57d3b2b6cdefd741362d",
+  "config_sha256": "4fbc568900d28552a2b4430b3363835f0f24b61b7235a3ef586bf6bc8d9c95fb",
+  "sampling_seed": 20261114,
+  "max_concurrent_requests": 8,
+  "gateway_workers": [
+    1,
+    2,
+    4
+  ],
+  "physical_cores": 4,
+  "affinity": {
+    "generator": [
+      7
+    ],
+    "services": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  }
+}

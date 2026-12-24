@@ -1,0 +1,165 @@
+{
+  "split": "validation",
+  "calls": 1324,
+  "mode": "shadow",
+  "data_manifest_sha256": "c7816033c7defed65557c19932377b9fcdaef752c0f849d1e3f92890fe8abee3",
+  "config_sha256": "4fbc568900d28552a2b4430b3363835f0f24b61b7235a3ef586bf6bc8d9c95fb",
+  "units": "bytes",
+  "http": {
+    "/v1/score": {
+      "request_body": {
+        "p50": 625.0,
+        "p95": 634.0,
+        "max": 637.0
+      },
+      "request_headers": {
+        "p50": 233.0,
+        "p95": 233.0,
+        "max": 233.0
+      },
+      "response_body": {
+        "p50": 604.0,
+        "p95": 655.0,
+        "max": 678.0
+      },
+      "response_headers": {
+        "p50": 126.0,
+        "p95": 126.0,
+        "max": 126.0
+      }
+    },
+    "/v1/tool-calls": {
+      "request_body": {
+        "p50": 659.0,
+        "p95": 669.0,
+        "max": 672.0
+      },
+      "request_headers": {
+        "p50": 238.0,
+        "p95": 238.0,
+        "max": 238.0
+      },
+      "response_body": {
+        "p50": 671.0,
+        "p95": 724.0,
+        "max": 748.0
+      },
+      "response_headers": {
+        "p50": 126.0,
+        "p95": 126.0,
+        "max": 126.0
+      }
+    }
+  },
+  "journal_line": {
+    "sidecar": {
+      "p50": 539.0,
+      "p95": 588.0,
+      "max": 611.0
+    },
+    "gateway": {
+      "p50": 542.0,
+      "p95": 591.0,
+      "max": 614.0
+    }
+  },
+  "image_model_files": {
+    "files": {
+      "manifest.json": 9142,
+      "catboost.cbm": 128152,
+      "catboost.json": 2277,
+      "serving.json": 312
+    },
+    "total": 139883
+  },
+  "load": {
+    "direct_10_rps": {
+      "offered_rps": 10,
+      "risk": {
+        "rss_mib_p50": 185.712890625,
+        "rss_mib_max": 185.8046875,
+        "cpu_pct_of_one_core_mean": 2.960484566917096
+      }
+    },
+    "gateway_10_rps": {
+      "offered_rps": 10,
+      "risk": {
+        "rss_mib_p50": 185.41015625,
+        "rss_mib_max": 185.5078125,
+        "cpu_pct_of_one_core_mean": 2.8768767367823753
+      },
+      "gateway": {
+        "rss_mib_p50": 53.271484375,
+        "rss_mib_max": 53.59765625,
+        "cpu_pct_of_one_core_mean": 4.109411602466206
+      }
+    },
+    "sidecar_upper_steps_by_workers": {
+      "1": [
+        {
+          "offered_rps": 800,
+          "risk": {
+            "rss_mib_p50": 190.6953125,
+            "rss_mib_max": 191.0078125,
+            "cpu_pct_of_one_core_mean": 109.34944786382894
+          }
+        },
+        {
+          "offered_rps": 1600,
+          "risk": {
+            "rss_mib_p50": 193.33203125,
+            "rss_mib_max": 193.35546875,
+            "cpu_pct_of_one_core_mean": 99.82812634647715
+          }
+        }
+      ],
+      "2": [
+        {
+          "offered_rps": 800,
+          "risk": {
+            "rss_mib_p50": 417.466796875,
+            "rss_mib_max": 418.03125,
+            "cpu_pct_of_one_core_mean": 160.5805539363185
+          }
+        },
+        {
+          "offered_rps": 1600,
+          "risk": {
+            "rss_mib_p50": 418.880859375,
+            "rss_mib_max": 419.47265625,
+            "cpu_pct_of_one_core_mean": 207.149426738012
+          }
+        }
+      ],
+      "4": [
+        {
+          "offered_rps": 800,
+          "risk": {
+            "rss_mib_p50": 785.69140625,
+            "rss_mib_max": 789.81640625,
+            "cpu_pct_of_one_core_mean": 216.73238237253852
+          }
+        },
+        {
+          "offered_rps": 1600,
+          "risk": {
+            "rss_mib_p50": 795.5546875,
+            "rss_mib_max": 796.19140625,
+            "cpu_pct_of_one_core_mean": 261.0399114821026
+          }
+        }
+      ]
+    },
+    "source_sha256": {
+      "br06.json": "0969fc764fe98a9a84d639df560c1bd3c2f55bc174db5420e92abdb61efc99af",
+      "gateway.json": "0fe57a9647c7903babe1e70c3110ea634375c1ee5da5293106c4d589678e501a",
+      "capacity.json": "f937376f037b0970ec5d8c5b0e586a2e34fec9f49b4926a07c818ad14401b531"
+    }
+  },
+  "docker_image": {
+    "name": "agent-risk:final",
+    "platform": "linux/arm64",
+    "inspect_size_bytes": 251673621,
+    "unpacked_filesystem_bytes": 889565184
+  }
+}

@@ -142,6 +142,31 @@ def main(argv: list[str] | None = None) -> int:
         analysis.add_argument("--data", type=Path, default=Path("data/synthetic/v1"))
         analysis.add_argument("--models", type=Path, default=Path("models"))
         analysis.add_argument("--out", type=Path, default=Path(f"reports/metrics/{filename}.json"))
+    for name, help_text, filename in (
+        (
+            "operator-sensitivity",
+            "stopped share under operator fatigue on validation",
+            "operator_sensitivity",
+        ),
+        ("payload-split", "split dangerous sends into small parts", "payload_split"),
+    ):
+        analysis = sub.add_parser(name, help=help_text)
+        analysis.add_argument("--data", type=Path, default=Path("data/synthetic/v1"))
+        analysis.add_argument("--models", type=Path, default=Path("models"))
+        analysis.add_argument("--out", type=Path, default=Path(f"reports/metrics/{filename}.json"))
+        if name == "operator-sensitivity":
+            analysis.add_argument(
+                "--reference", type=Path, default=Path("reports/metrics/validation.json")
+            )
+            analysis.add_argument(
+                "--figure", type=Path, default=Path("reports/figures/operator_sensitivity.svg")
+            )
+    resources = sub.add_parser("resources", help="measure wire, journal, disk and memory sizes")
+    resources.add_argument("--data", type=Path, default=Path("data/synthetic/v1"))
+    resources.add_argument("--models", type=Path, default=Path("models"))
+    resources.add_argument("--load", type=Path, default=Path("reports/metrics/load"))
+    resources.add_argument("--image", help="built Docker image to take the size from")
+    resources.add_argument("--out", type=Path, default=Path("reports/metrics/resources.json"))
     replay = sub.add_parser("replay", help="compare HTTP and in-process scores on validation v1")
     replay.add_argument("--url", default="http://127.0.0.1:8001")
     replay.add_argument("--data", type=Path, default=Path("data/synthetic/v1"))
@@ -177,6 +202,18 @@ def main(argv: list[str] | None = None) -> int:
 
         action = compare_models if args.command == "compare-models" else benchmark
         action(args.data, args.models, args.out)
+    elif args.command == "operator-sensitivity":
+        from agent_risk.operator_sensitivity import operator_sensitivity
+
+        operator_sensitivity(args.data, args.models, args.reference, args.out, args.figure)
+    elif args.command == "payload-split":
+        from agent_risk.payload_split import payload_split
+
+        payload_split(args.data, args.models, args.out)
+    elif args.command == "resources":
+        from agent_risk.resources import resources as measure_resources
+
+        measure_resources(args.data, args.models, args.load, args.out, args.image)
     elif args.command == "replay":
         from agent_risk.serving.replay import replay as replay_validation
 

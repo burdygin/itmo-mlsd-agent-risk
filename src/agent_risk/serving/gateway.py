@@ -200,7 +200,11 @@ def create_app(
     @app.get("/readyz")
     async def readiness() -> JSONResponse:
         ready = client is not None and not client.is_closed
-        return JSONResponse({"ready": ready}, status_code=200 if ready else 503)
+        return JSONResponse(
+            {"ready": ready},
+            status_code=200 if ready else 503,
+            headers={"X-Gateway-Worker": str(os.getpid())},
+        )
 
     @app.get("/metrics")
     async def prometheus_metrics() -> Response:
