@@ -13,12 +13,14 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import ScalarFormatter
 
 from agent_risk.dataset import json_mapping, read_json
+from agent_risk.figures import save_svg
 from agent_risk.serving.benchmark import TIMELINE
 from agent_risk.serving.contracts import Route
 from agent_risk.serving.load_client import SECONDS
 
 COLORS = ("#006c9e", "#c2571a", "#5b4b91")
 MARKERS = ("o", "s", "^")
+GATEWAY_COLORS = ("#3f3f3f", "#c2571a", "#2f6b4f")
 FAILURE_LIMIT = 0.01
 FAILURE_COLOR = "#9a3021"
 
@@ -136,8 +138,7 @@ def _capacity(data: Path, out: Path) -> None:
         ncol=3,
         fontsize=8,
     )
-    latency.savefig(out / "load_latency.png", dpi=160)
-    plt.close(latency)
+    save_svg(latency, out / "load_latency.svg")
 
     _x_axis(target, frequencies)
     target.plot(
@@ -149,8 +150,7 @@ def _capacity(data: Path, out: Path) -> None:
     target.set_ylabel("Успешных ответов за секунду")
     handles, _ = target.get_legend_handles_labels()
     target.legend(handles=[*handles, *flags], frameon=False, loc="upper left")
-    throughput.savefig(out / "load_throughput.png", dpi=160)
-    plt.close(throughput)
+    save_svg(throughput, out / "load_throughput.svg")
 
 
 def _outage(data: Path, out: Path) -> None:
@@ -196,8 +196,7 @@ def _outage(data: Path, out: Path) -> None:
     )
     ax.grid(axis="y", alpha=0.24)
     ax.legend(frameon=False, ncol=2, loc="upper center", bbox_to_anchor=(0.5, -0.18))
-    fig.savefig(out / "load_outage.png", dpi=160)
-    plt.close(fig)
+    save_svg(fig, out / "load_outage.svg")
 
 
 def _overload(data: Path, out: Path) -> None:
@@ -239,8 +238,81 @@ def _overload(data: Path, out: Path) -> None:
         ax.grid(axis="y", alpha=0.25)
     panels[-1].set_xlabel("Секунда запланированного прихода")
     panels[-1].legend(frameon=False, ncol=2, loc="upper center", bbox_to_anchor=(0.5, -0.27))
-    fig.savefig(out / "load_overload.png", dpi=160)
-    plt.close(fig)
+    save_svg(fig, out / "load_overload.svg")
+
+
+def _line_note(ax: Axes, y: float, text: str) -> None:
+    """Name a horizontal reference line on its own panel, at the left edge above the line."""
+    ax.annotate(
+        text,
+        (0, y),
+        xycoords=("axes fraction", "data"),
+        xytext=(6, 4),
+        textcoords="offset points",
+        color="#5d6471",
+        fontsize=9,
+    )
+
+
+def _gateway_capacity(data: Path, out: Path) -> None:
+    result = json_mapping(read_json(data / "gateway_capacity.json"))
+    by_workers = json_mapping(result["by_workers"])
+    fig, panels = plt.subplots(3, 1, figsize=(8.4, 9.6), sharex=True, layout="constrained")
+    latency, failures, completed = panels
+    frequencies: list[float] = []
+    for (workers, value), color, marker in zip(
+        by_workers.items(), GATEWAY_COLORS, MARKERS, strict=False
+    ):
+        group = json_mapping(value)
+        steps = _points(group["steps"])
+        rates = [_number(step["offered_rps"]) for step in steps]
+        frequencies = rates
+        note = ", больше физических ядер" if group["exceeds_physical_cores"] else ""
+        label = f"Процессов на службу: {workers}{note}"
+        for ax, name, scale in (
+            (latency, "p95_all_ms", 1),
+            (failures, "failure_fraction", 100),
+            (completed, "successful_rps", 1),
+        ):
+            ax.plot(
+                rates,
+                [scale * _number(step[name]) for step in steps],
+                color=color,
+                marker=marker,
+                label=label,
+            )
+        for step, rate in zip(steps, rates, strict=True):
+            if step["generator_limited"]:
+                latency.scatter(
+                    rate, _number(step["p95_all_ms"]), color="#1d1e23", marker="x", s=90
+                )
+    latency.set_yscale("log")
+    latency.yaxis.set_major_formatter(ScalarFormatter())
+    latency.axhline(50, color="#5d6471", linestyle="--")
+    _line_note(latency, 50, "бюджет 50 мс")
+    latency.set_ylabel("p95 всех попыток, мс")
+    failures.axhline(1, color="#5d6471", linestyle="--")
+    _line_note(failures, 1, "порог 1%")
+    failures.set_ylabel("hold, таймауты и ошибки, %")
+    failures.set_ylim(-3, 103)
+    completed.plot(frequencies, frequencies, color="#5d6471", linestyle="--")
+    completed.annotate(
+        "равно заданной частоте",
+        (frequencies[-1], frequencies[-1]),
+        xytext=(-10, 0),
+        textcoords="offset points",
+        ha="right",
+        va="center",
+        color="#5d6471",
+        fontsize=9,
+    )
+    completed.set_ylabel("Штатных ответов в секунду")
+    for ax in panels:
+        _x_axis(ax, frequencies)
+        ax.label_outer()
+    handles, labels = latency.get_legend_handles_labels()
+    fig.legend(handles, labels, frameon=False, loc="outside lower center", ncol=2, fontsize=9)
+    save_svg(fig, out / "load_gateway_capacity.svg")
 
 
 def main() -> None:
@@ -248,9 +320,13 @@ def main() -> None:
     parser.add_argument("--data", type=Path, default=Path("reports/metrics/load"))
     parser.add_argument("--out", type=Path, default=Path("reports/figures"))
     parser.add_argument("--overload-only", action="store_true")
+    parser.add_argument("--gateway-capacity-only", action="store_true")
     args = parser.parse_args()
     out: Path = args.out
     out.mkdir(parents=True, exist_ok=True)
+    if args.gateway_capacity_only:
+        _gateway_capacity(args.data, out)
+        return
     if args.overload_only:
         _overload(args.data, out)
         return

@@ -42,11 +42,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - run: docker build -t agent-risk:hw4 .
+      - run: docker build -t agent-risk:ci .
       - name: Check readiness and score a write
         run: |
           set -euo pipefail
-          docker run --detach --name risk-smoke -p 127.0.0.1:8001:8001 agent-risk:hw4
+          docker run --detach --name risk-smoke -p 127.0.0.1:8001:8001 agent-risk:ci
           trap 'docker logs risk-smoke || true; docker stop risk-smoke' EXIT
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:8001/readyz; then break; fi

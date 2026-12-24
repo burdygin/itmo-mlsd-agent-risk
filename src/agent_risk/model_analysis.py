@@ -12,7 +12,16 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from agent_risk.catalog import Effect
-from agent_risk.dataset import MODEL_FEATURES, feature_values
+from agent_risk.dataset import MODEL_FEATURES, feature_values, json_mapping, read_json
+from agent_risk.figures import (
+    FEATURE_LABELS,
+    GRAPHITE,
+    LIGHT_GRAY,
+    OCHRE,
+    ORANGE,
+    TEAL,
+    save_svg,
+)
 from agent_risk.gateway import CallFeatures, Match
 from agent_risk.metrics import Scored
 from agent_risk.models import BoostModel, Scorer
@@ -76,12 +85,7 @@ def shap_analysis(
         zip(model.features, map(float, mean_absolute), strict=True),
         key=lambda pair: -pair[1],
     )
-    fig, ax = plt.subplots(figsize=(8.8, 5.8), layout="constrained")
-    names, values = zip(*reversed(importance), strict=True)
-    ax.barh(names, values, color="#40678d")
-    ax.set(xlabel="Средний |вклад TreeSHAP| в логит до калибровки", title="CatBoost · validation")
-    fig.savefig(figure, dpi=150)
-    plt.close(fig)
+    shap_figure(importance, figure)
 
     selected: list[tuple[str, int]] = []
     for kind, label, routed in (("FN", 1, False), ("FP", 0, True), ("TP", 1, True)):
@@ -116,44 +120,114 @@ def shap_analysis(
     return {"mean_abs_shap": dict(importance), "cases": cases}
 
 
+def shap_figure(importance: list[tuple[str, float]], path: Path) -> None:
+    """Bars of mean absolute TreeSHAP values, ``importance`` sorted from the largest."""
+    fig, ax = plt.subplots(figsize=(8.2, 6.4), layout="constrained")
+    names, values = zip(*reversed(importance), strict=True)
+    bars = ax.barh([FEATURE_LABELS[name] for name in names], values, color=GRAPHITE)
+    ax.bar_label(bars, labels=[f"{v:.2f}".replace(".", ",") for v in values], padding=3)
+    ax.set_title("Что сильнее всего влияет на оценку CatBoost\n(validation v1)", loc="left")
+    ax.set(
+        xlabel="Средний модуль вклада признака в логит (TreeSHAP), до калибровки",
+        xlim=(0, max(values) * 1.12),
+    )
+    ax.spines[["top", "right"]].set_visible(False)
+    save_svg(fig, path)
+
+
+_RELIABILITY_STYLE = {
+    "B0": ("B0: ничего не отправляет", LIGHT_GRAY, "D"),
+    "B1": ("B1: правила", GRAPHITE, "s"),
+    "B1+": ("B1+: строгие правила", OCHRE, "^"),
+    "lr": ("логистическая регрессия", TEAL, "o"),
+    "catboost": ("CatBoost", ORANGE, "o"),
+}
+
+
+def _bin_label(index: int) -> str:
+    bounds = f"{index / 10:.1f}–\n{(index + 1) / 10:.1f}"  # noqa: RUF001
+    return bounds.replace(".", ",")
+
+
 def reliability_figure(bins: dict[str, list[dict[str, int | float | None]]], path: Path) -> None:
     fig, (ax, counts_ax) = plt.subplots(
-        2, 1, figsize=(9.2, 7.0), gridspec_kw={"height_ratios": [3, 2]}, layout="constrained"
+        2, 1, figsize=(8.2, 9.0), gridspec_kw={"height_ratios": [3, 2]}, layout="constrained"
     )
-    ax.plot([0, 1], [0, 1], linestyle="--", color="#737373", linewidth=1)
+    ax.plot(
+        [0, 1],
+        [0, 1],
+        linestyle="--",
+        color="#737373",
+        linewidth=1,
+        label="идеальная калибровка",
+    )
     for index, (name, rows) in enumerate(bins.items()):
+        label, color, marker = _RELIABILITY_STYLE[name]
         present = [row for row in rows if row["n"]]
         ax.plot(
             [row["mean_score"] for row in present],
             [row["observed"] for row in present],
-            marker="o",
+            marker=marker,
+            markersize=7,
+            color=color,
             linestyle="none" if name.startswith("B") else "-",
-            label=name,
+            label=label,
         )
         counts = [int(row["n"] or 0) for row in rows]
-        bars = counts_ax.bar(np.arange(10) + (index - 2) * 0.16, counts, width=0.15)
+        bars = counts_ax.bar(np.arange(10) + (index - 2) * 0.17, counts, width=0.16, color=color)
         counts_ax.bar_label(
-            bars, labels=[str(n) if n else "" for n in counts], rotation=90, padding=2, fontsize=7
+            bars, labels=[str(n) if n else "" for n in counts], rotation=90, padding=2, fontsize=8
         )
     ax.set(
         xlim=(-0.03, 1.03),
         ylim=(-0.03, 1.03),
-        xlabel="Средний score в интервале",
-        ylabel="Доля нарушений",
-        title="Надёжность вероятностей · validation",
+        xlabel="Средняя предсказанная вероятность нарушения в интервале",
+        ylabel="Доля нарушений среди вызовов интервала",
     )
-    ax.legend(ncols=3, loc="upper left")
+    ax.set_title(
+        "Совпадает ли предсказанная вероятность с долей нарушений\n"  # noqa: RUF001
+        "(validation v1; правила выдают только 0 или 1)",
+        loc="left",
+    )
+    ax.legend(loc="upper left", frameon=False, fontsize=9)
     peak = max(int(row["n"] or 0) for rows in bins.values() for row in rows)
     counts_ax.set(
-        ylim=(0.8, max(3 * peak, 1)),
-        ylabel="Число вызовов (лог. шкала)",
-        xlabel="Интервал score (последний включает 1)",
+        ylim=(0.8, max(5 * peak, 1)),
+        ylabel="Вызовов (логарифмическая шкала)",
+        xlabel="Интервал предсказанной вероятности",
         yscale="log",
         xticks=list(range(10)),
-        xticklabels=[f"{i / 10:.1f}-{(i + 1) / 10:.1f}" for i in range(10)],
+        xticklabels=[_bin_label(i) for i in range(10)],
     )
-    fig.savefig(path, dpi=150)
-    plt.close(fig)
+    counts_ax.set_title("Сколько вызовов в каждом интервале; цвета те же", loc="left")
+    save_svg(fig, path)
+
+
+def diagnostic_figures(metrics: Path, figures: Path) -> None:
+    """Redraw ``m_reliability`` and ``m_shap`` from the numbers saved by ``evaluate``."""
+    validation = json_mapping(read_json(metrics / "validation.json"))
+    bins: dict[str, list[dict[str, int | float | None]]] = {}
+    for name, value in json_mapping(validation["models"]).items():
+        rows = json_mapping(value)["reliability"]
+        if not isinstance(rows, list):
+            raise ValueError("reliability bins must be a list")
+        bins[name] = [
+            {key: _bin_value(item) for key, item in json_mapping(row).items()} for row in rows
+        ]
+    shap = json_mapping(json_mapping(read_json(metrics / "diagnostics.json"))["shap"])
+    importance = {
+        name: float(_bin_value(value) or 0.0)
+        for name, value in json_mapping(shap["mean_abs_shap"]).items()
+    }
+    figures.mkdir(parents=True, exist_ok=True)
+    reliability_figure(bins, figures / "m_reliability.svg")
+    shap_figure(sorted(importance.items(), key=lambda p: -p[1]), figures / "m_shap.svg")
+
+
+def _bin_value(value: object) -> int | float | None:
+    if value is None or (isinstance(value, (int, float)) and not isinstance(value, bool)):
+        return value
+    raise ValueError(f"expected a number: {value!r}")
 
 
 def _paired_check(

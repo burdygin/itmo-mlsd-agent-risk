@@ -19,14 +19,14 @@ WARMUP_CALLS = 100
 TIMED_CALLS = 1000
 
 
-def _load_validation(root: Path, models: Path) -> tuple[list[Example], dict[str, object]]:
+def load_validation(root: Path, models: Path) -> tuple[list[Example], dict[str, object]]:
     manifest = json_mapping(read_json(models / "manifest.json"))
     if manifest["dataset_manifest_sha256"] != sha256(root / "manifest.json"):
         raise ValueError("dataset differs from the training manifest")
     return load_examples(root, OpenSplit.VALIDATION), manifest
 
 
-def _raw_threshold(points: dict[str, object], name: str) -> float:
+def raw_threshold(points: dict[str, object], name: str) -> float:
     value = json_mapping(points[name])["raw"]
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
         raise ValueError(f"invalid raw threshold for {name}")
@@ -39,12 +39,12 @@ def _delta(left: float | None, right: float | None) -> float | None:
 
 def compare_models(root: Path, models: Path, output: Path) -> None:
     """Compare models on validation at their frozen FPR-5% operating points."""
-    rows, manifest = _load_validation(root, models)
+    rows, manifest = load_validation(root, models)
     seed = manifest["seed"]
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise ValueError("invalid training seed")
     points = json_mapping(json_mapping(manifest["thresholds"])["fpr_5pct"])
-    thresholds = {name: _raw_threshold(points, name) for name in MODELS}
+    thresholds = {name: raw_threshold(points, name) for name in MODELS}
     calls = [row.features for row in rows]
     scored = {
         name: context_slices(
@@ -109,7 +109,7 @@ def _time_scoring(scorer: Scorer, calls: list[CallFeatures]) -> dict[str, float]
 
 def benchmark(root: Path, models: Path, output: Path) -> None:
     """Time singleton encoding, prediction and calibration with preloaded models."""
-    rows, manifest = _load_validation(root, models)
+    rows, manifest = load_validation(root, models)
     calls = [row.features for row in rows]
     if not calls:
         raise ValueError("inference timing requires validation calls")

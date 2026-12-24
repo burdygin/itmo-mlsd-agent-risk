@@ -1,0 +1,1859 @@
+{
+  "criterion": {
+    "p95_all_attempts_ms_at_most": 50.0,
+    "failure_fraction_below": 0.01
+  },
+  "circuit_breaker": "separate in every gateway worker process",
+  "physical_cores": 4,
+  "by_workers": {
+    "1": {
+      "service_processes": 2,
+      "exceeds_physical_cores": false,
+      "capacity_rps": 200,
+      "steps": [
+        {
+          "offered_rps": 50,
+          "p95_all_ms": 8.963822849980827,
+          "failure_fraction": 0.0,
+          "hold_fraction": 0.0,
+          "client_error_fraction": 0.0,
+          "successful_rps": 50.0,
+          "generator_limited": false,
+          "passes": true
+        },
+        {
+          "offered_rps": 100,
+          "p95_all_ms": 7.903733700013048,
+          "failure_fraction": 0.0,
+          "hold_fraction": 0.0,
+          "client_error_fraction": 0.0,
+          "successful_rps": 100.0,
+          "generator_limited": false,
+          "passes": true
+        },
+        {
+          "offered_rps": 200,
+          "p95_all_ms": 9.67854515000397,
+          "failure_fraction": 0.0,
+          "hold_fraction": 0.0,
+          "client_error_fraction": 0.0,
+          "successful_rps": 199.96666666666667,
+          "generator_limited": false,
+          "passes": true
+        },
+        {
+          "offered_rps": 400,
+          "p95_all_ms": 113.52427425000232,
+          "failure_fraction": 0.969,
+          "hold_fraction": 0.969,
+          "client_error_fraction": 0.0,
+          "successful_rps": 12.4,
+          "generator_limited": false,
+          "passes": false
+        },
+        {
+          "offered_rps": 800,
+          "p95_all_ms": 251.48326834998036,
+          "failure_fraction": 0.9982083333333334,
+          "hold_fraction": 0.9982083333333334,
+          "client_error_fraction": 0.0,
+          "successful_rps": 1.4333333333333333,
+          "generator_limited": false,
+          "passes": false
+        }
+      ],
+      "results": [
+        {
+          "name": "gateway-1-50",
+          "offered_rps": 50,
+          "duration_s": 30.0,
+          "started_monotonic": 290.21424959,
+          "scheduled": 1500,
+          "successful": 1500,
+          "http_statuses": {
+            "200": 1500
+          },
+          "routes": {
+            "confirm": 627,
+            "allow": 873
+          },
+          "client_errors": {},
+          "refusals": {},
+          "timeout_fraction": 0.0,
+          "overloaded_fraction": 0.0,
+          "overloaded_ms": null,
+          "failure_fraction": 0.0,
+          "achieved_rps": 50.0,
+          "successful_per_offered_second_including_drain": 50.0,
+          "max_inflight": 2,
+          "client_ms": {
+            "p50": 7.8715665000004265,
+            "p95": 8.963822849980827,
+            "p99": 9.824503270043579,
+            "max": 36.35682499998438
+          },
+          "all_completions_ms": {
+            "p50": 7.8715665000004265,
+            "p95": 8.963822849980827,
+            "p99": 9.824503270043579,
+            "max": 36.35682499998438
+          },
+          "validation_ms": {
+            "p50": 0.43577349998713544,
+            "p95": 0.5626167499855228,
+            "p99": 0.6205214299995987,
+            "max": 1.626305999991473
+          },
+          "inference_ms": {
+            "p50": 0.6877469999722052,
+            "p95": 0.8337655999753224,
+            "p99": 0.9039168299591438,
+            "max": 1.9105439999975715
+          },
+          "dispatch_lag_ms": {
+            "p50": 1.2076729999535019,
+            "p95": 2.174317349977173,
+            "p99": 2.259412479975822,
+            "max": 3.930246999971132
+          },
+          "header_send_lag_ms": {
+            "p50": 1.4390449999837074,
+            "p95": 2.3878119499784134,
+            "p99": 2.488769589983235,
+            "max": 4.150925000033112
+          },
+          "generator_limited": false,
+          "risk_workers": 1,
+          "affinity": {
+            "generator": [
+              7
+            ],
+            "services": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "risk_usage": {
+            "samples": 60,
+            "max_processes": 1,
+            "rss_mib": {
+              "p50": 186.56640625,
+              "p95": 186.644921875,
+              "p99": 186.6578515625,
+              "max": 186.66015625
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 13.891636979924986,
+              "p95": 14.076232493284824,
+              "p99": 15.899867374120348,
+              "max": 15.90081033172953
+            },
+            "cpu_pct_mean": 12.851087353023013
+          },
+          "gateway_usage": {
+            "samples": 60,
+            "max_processes": 1,
+            "rss_mib": {
+              "p50": 53.556640625,
+              "p95": 53.8443359375,
+              "p99": 53.86578125,
+              "max": 53.875
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 19.85827960038517,
+              "p95": 21.850754696442607,
+              "p99": 21.8779960052122,
+              "max": 21.879025137709302
+            },
+            "cpu_pct_mean": 18.964353559521815
+          }
+        },
+        {
+          "name": "gateway-1-100",
+          "offered_rps": 100,
+          "duration_s": 30.0,
+          "started_monotonic": 324.439995973,
+          "scheduled": 3000,
+          "successful": 3000,
+          "http_statuses": {
+            "200": 3000
+          },
+          "routes": {
+            "confirm": 1246,
+            "allow": 1754
+          },
+          "client_errors": {},
+          "refusals": {},
+          "timeout_fraction": 0.0,
+          "overloaded_fraction": 0.0,
+          "overloaded_ms": null,
+          "failure_fraction": 0.0,
+          "achieved_rps": 100.0,
+          "successful_per_offered_second_including_drain": 100.0,
+          "max_inflight": 4,
+          "client_ms": {
+            "p50": 7.126816499976485,
+            "p95": 7.903733700013048,
+            "p99": 8.460096249992825,
+            "max": 35.66695299997491
+          },
+          "all_completions_ms": {
+            "p50": 7.126816499976485,
+            "p95": 7.903733700013048,
+            "p99": 8.460096249992825,
+            "max": 35.66695299997491
+          },
+          "validation_ms": {
+            "p50": 0.46131200002719197,
+            "p95": 0.5577923499942015,
+            "p99": 0.6278525099929763,
+            "max": 2.8036410000140677
+          },
+          "inference_ms": {
+            "p50": 0.6844870000008996,
+            "p95": 0.7874045499789872,
+            "p99": 0.888401869983113,
+            "max": 2.2951590000275246
+          },
+          "dispatch_lag_ms": {
+            "p50": 0.7514570000068943,
+            "p95": 1.2140667499977553,
+            "p99": 1.2737587199666218,
+            "max": 4.175504999977875
+          },
+          "header_send_lag_ms": {
+            "p50": 0.9685624999917763,
+            "p95": 1.4282204499835416,
+            "p99": 1.4992651399921897,
+            "max": 4.379873999994288
+          },
+          "generator_limited": false,
+          "risk_workers": 1,
+          "affinity": {
+            "generator": [
+              7
+            ],
+            "services": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "risk_usage": {
+            "samples": 60,
+            "max_processes": 1,
+            "rss_mib": {
+              "p50": 186.611328125,
+              "p95": 186.73046875,
+              "p99": 186.73828125,
+              "max": 186.73828125
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 25.8397379658166,
+              "p95": 26.063928803820502,
+              "p99": 28.21728795192439,
+              "max": 28.717790780293825
+            },
+            "cpu_pct_mean": 25.03226538880276
+          },
+          "gateway_usage": {
+            "samples": 60,
+            "max_processes": 1,
+            "rss_mib": {
+              "p50": 53.55078125,
+              "p95": 53.9265625,
+              "p99": 53.956328125,
+              "max": 53.9609375
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 35.78954637257156,
+              "p95": 37.99486612762943,
+              "p99": 39.78013960996273,
+              "max": 39.780677825439554
+            },
+            "cpu_pct_mean": 35.722571265758894
+          }
+        },
+        {
+          "name": "gateway-1-200",
+          "offered_rps": 200,
+          "duration_s": 30.0,
+          "started_monotonic": 358.518649364,
+          "scheduled": 6000,
+          "successful": 6000,
+          "http_statuses": {
+            "200": 6000
+          },
+          "routes": {
+            "confirm": 2494,
+            "allow": 3506
+          },
+          "client_errors": {},
+          "refusals": {},
+          "timeout_fraction": 0.0,
+          "overloaded_fraction": 0.0,
+          "overloaded_ms": null,
+          "failure_fraction": 0.0,
+          "achieved_rps": 199.96666666666667,
+          "successful_per_offered_second_including_drain": 200.0,
+          "max_inflight": 9,
+          "client_ms": {
+            "p50": 6.9623310000110905,
+            "p95": 9.67854515000397,
+            "p99": 10.481880020017805,
+            "max": 53.26964600004658
+          },
+          "all_completions_ms": {
+            "p50": 6.9623310000110905,
+            "p95": 9.67854515000397,
+            "p99": 10.481880020017805,
+            "max": 53.26964600004658
+          },
+          "validation_ms": {
+            "p50": 0.43587799999045274,
+            "p95": 1.057149549995984,
+            "p99": 1.2709592199809097,
+            "max": 5.372837999971125
+          },
+          "inference_ms": {
+            "p50": 0.6406319999996413,
+            "p95": 0.7782343499997069,
+            "p99": 0.8752674100009018,
+            "max": 2.280793000011272
+          },
+          "dispatch_lag_ms": {
+            "p50": 0.7029859999931887,
+            "p95": 1.1681859499873326,
+            "p99": 1.3270639400298023,
+            "max": 3.960688000006485
+          },
+          "header_send_lag_ms": {
+            "p50": 0.8931970000105593,
+            "p95": 1.3930722499935655,
+            "p99": 1.5966022799869986,
+            "max": 4.224908000026062
+          },
+          "generator_limited": false,
+          "risk_workers": 1,
+          "affinity": {
+            "generator": [
+              7
+            ],
+            "services": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "risk_usage": {
+            "samples": 60,
+            "max_processes": 1,
+            "rss_mib": {
+              "p50": 186.1953125,
+              "p95": 186.9220703125,
+              "p99": 186.9351953125,
+              "max": 186.9375
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 45.75227121634511,
+              "p95": 49.71682801851232,
+              "p99": 51.685210436996975,
+              "max": 51.691859758176264
+            },
+            "cpu_pct_mean": 46.3008688484418
+          },
+          "gateway_usage": {
+            "samples": 60,
+            "max_processes": 1,
+            "rss_mib": {
+              "p50": 54.30078125,
+              "p95": 54.9509765625,
+              "p99": 55.020625,
+              "max": 55.0390625
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 63.6124792647976,
+              "p95": 67.60070026187411,
+              "p99": 69.6105319791825,
+              "max": 69.64645135103365
+            },
+            "cpu_pct_mean": 63.20218202958895
+          }
+        },
+        {
+          "name": "gateway-1-400",
+          "offered_rps": 400,
+          "duration_s": 30.0,
+          "started_monotonic": 392.754136152,
+          "scheduled": 12000,
+          "successful": 372,
+          "http_statuses": {
+            "200": 12000
+          },
+          "routes": {
+            "confirm": 140,
+            "allow": 232,
+            "hold": 11628
+          },
+          "client_errors": {},
+          "refusals": {
+            "overloaded": 1,
+            "timeout": 556,
+            "circuit_open": 11071
+          },
+          "timeout_fraction": 0.04633333333333333,
+          "overloaded_fraction": 0.0,
+          "overloaded_ms": null,
+          "failure_fraction": 0.969,
+          "achieved_rps": 12.4,
+          "successful_per_offered_second_including_drain": 12.4,
+          "max_inflight": 66,
+          "client_ms": {
+            "p50": 66.5692750000062,
+            "p95": 123.52361649996624,
+            "p99": 131.9753630800006,
+            "max": 142.7680159999909
+          },
+          "all_completions_ms": {
+            "p50": 2.0971549999728722,
+            "p95": 113.52427425000232,
+            "p99": 154.54488143999015,
+            "max": 212.98208199999635
+          },
+          "validation_ms": {
+            "p50": 4.684373000003461,
+            "p95": 8.892708500007982,
+            "p99": 10.798778100036097,
+            "max": 11.802617000000737
+          },
+          "inference_ms": {
+            "p50": 0.8800214999666878,
+            "p95": 2.1809115000166908,
+            "p99": 3.3906411800114724,
+            "max": 4.710679000027085
+          },
+          "dispatch_lag_ms": {
+            "p50": 0.7236550000015995,
+            "p95": 1.1475261499668932,
+            "p99": 1.2032517700413339,
+            "max": 4.013466000003518
+          },
+          "header_send_lag_ms": {
+            "p50": 0.8845649999784655,
+            "p95": 1.3062087500003372,
+            "p99": 1.4448265699752483,
+            "max": 4.254355999989912
+          },
+          "generator_limited": false,
+          "risk_workers": 1,
+          "affinity": {
+            "generator": [
+              7
+            ],
+            "services": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "risk_usage": {
+            "samples": 60,
+            "max_processes": 1,
+            "rss_mib": {
+              "p50": 188.3203125,
+              "p95": 189.5,
+              "p99": 189.5,
+              "max": 189.5
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 0.0,
+              "p95": 30.232689477035468,
+              "p99": 41.44340835410973,
+              "max": 43.75125042814157
+            },
+            "cpu_pct_mean": 7.084088860804621
+          },
+          "gateway_usage": {
+            "samples": 60,
+            "max_processes": 1,
+            "rss_mib": {
+              "p50": 56.7578125,
+              "p95": 57.296875,
+              "p99": 57.296875,
+              "max": 57.296875
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 37.78125912858386,
+              "p95": 75.67740381736199,
+              "p99": 77.55578173548633,
+              "max": 77.5771648870158
+            },
+            "cpu_pct_mean": 45.24463860322316
+          }
+        },
+        {
+          "name": "gateway-1-800",
+          "offered_rps": 800,
+          "duration_s": 30.0,
+          "started_monotonic": 426.856845634,
+          "scheduled": 24000,
+          "successful": 43,
+          "http_statuses": {
+            "200": 24000
+          },
+          "routes": {
+            "hold": 23957,
+            "confirm": 17,
+            "allow": 26
+          },
+          "client_errors": {},
+          "refusals": {
+            "timeout": 929,
+            "circuit_open": 23028
+          },
+          "timeout_fraction": 0.03870833333333333,
+          "overloaded_fraction": 0.0,
+          "overloaded_ms": null,
+          "failure_fraction": 0.9982083333333334,
+          "achieved_rps": 1.4333333333333333,
+          "successful_per_offered_second_including_drain": 1.4333333333333333,
+          "max_inflight": 508,
+          "client_ms": {
+            "p50": 68.08467999996992,
+            "p95": 123.56286929996259,
+            "p99": 124.56946071998004,
+            "max": 124.80324699998846
+          },
+          "all_completions_ms": {
+            "p50": 1.7191244999708033,
+            "p95": 251.48326834998036,
+            "p99": 520.4760643199588,
+            "max": 797.8826209999283
+          },
+          "validation_ms": {
+            "p50": 3.8648120000175368,
+            "p95": 8.20485430002691,
+            "p99": 12.723761119992785,
+            "max": 12.962158999982876
+          },
+          "inference_ms": {
+            "p50": 0.8973189999892384,
+            "p95": 1.4724942000270855,
+            "p99": 2.930112239998834,
+            "max": 2.995580999993308
+          },
+          "dispatch_lag_ms": {
+            "p50": 0.41489149998596986,
+            "p95": 1.1215560499721278,
+            "p99": 1.1947205899440405,
+            "max": 36.72411299999112
+          },
+          "header_send_lag_ms": {
+            "p50": 0.5558819999578191,
+            "p95": 1.3225632999763093,
+            "p99": 243.14423107992116,
+            "max": 319.9954030000072
+          },
+          "generator_limited": false,
+          "risk_workers": 1,
+          "affinity": {
+            "generator": [
+              7
+            ],
+            "services": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "risk_usage": {
+            "samples": 60,
+            "max_processes": 1,
+            "rss_mib": {
+              "p50": 187.57421875,
+              "p95": 187.70703125,
+              "p99": 187.70703125,
+              "max": 187.70703125
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 0.0,
+              "p95": 14.102000737154993,
+              "p99": 22.591238367221408,
+              "max": 31.82213400066111
+            },
+            "cpu_pct_mean": 2.6431846345212
+          },
+          "gateway_usage": {
+            "samples": 60,
+            "max_processes": 1,
+            "rss_mib": {
+              "p50": 59.5703125,
+              "p95": 60.375,
+              "p99": 60.375,
+              "max": 60.375
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 65.6200242311711,
+              "p95": 97.6414448829156,
+              "p99": 100.26114003311265,
+              "max": 101.42472000239432
+            },
+            "cpu_pct_mean": 71.67649108841243
+          }
+        }
+      ]
+    },
+    "2": {
+      "service_processes": 4,
+      "exceeds_physical_cores": false,
+      "capacity_rps": 400,
+      "steps": [
+        {
+          "offered_rps": 50,
+          "p95_all_ms": 9.0218876500046,
+          "failure_fraction": 0.0,
+          "hold_fraction": 0.0,
+          "client_error_fraction": 0.0,
+          "successful_rps": 50.0,
+          "generator_limited": false,
+          "passes": true
+        },
+        {
+          "offered_rps": 100,
+          "p95_all_ms": 7.945870349965389,
+          "failure_fraction": 0.0,
+          "hold_fraction": 0.0,
+          "client_error_fraction": 0.0,
+          "successful_rps": 100.0,
+          "generator_limited": false,
+          "passes": true
+        },
+        {
+          "offered_rps": 200,
+          "p95_all_ms": 8.511647200043626,
+          "failure_fraction": 0.0,
+          "hold_fraction": 0.0,
+          "client_error_fraction": 0.0,
+          "successful_rps": 199.96666666666667,
+          "generator_limited": false,
+          "passes": true
+        },
+        {
+          "offered_rps": 400,
+          "p95_all_ms": 10.919141500079377,
+          "failure_fraction": 0.00016666666666666666,
+          "hold_fraction": 0.00016666666666666666,
+          "client_error_fraction": 0.0,
+          "successful_rps": 399.8666666666667,
+          "generator_limited": false,
+          "passes": true
+        },
+        {
+          "offered_rps": 800,
+          "p95_all_ms": 109.35985654997455,
+          "failure_fraction": 0.979375,
+          "hold_fraction": 0.979375,
+          "client_error_fraction": 0.0,
+          "successful_rps": 16.5,
+          "generator_limited": false,
+          "passes": false
+        }
+      ],
+      "results": [
+        {
+          "name": "gateway-2-50",
+          "offered_rps": 50,
+          "duration_s": 30.0,
+          "started_monotonic": 461.589432133,
+          "scheduled": 1500,
+          "successful": 1500,
+          "http_statuses": {
+            "200": 1500
+          },
+          "routes": {
+            "confirm": 627,
+            "allow": 873
+          },
+          "client_errors": {},
+          "refusals": {},
+          "timeout_fraction": 0.0,
+          "overloaded_fraction": 0.0,
+          "overloaded_ms": null,
+          "failure_fraction": 0.0,
+          "achieved_rps": 50.0,
+          "successful_per_offered_second_including_drain": 50.0,
+          "max_inflight": 2,
+          "client_ms": {
+            "p50": 7.9425349999837636,
+            "p95": 9.0218876500046,
+            "p99": 9.730249900011358,
+            "max": 33.725656000001436
+          },
+          "all_completions_ms": {
+            "p50": 7.9425349999837636,
+            "p95": 9.0218876500046,
+            "p99": 9.730249900011358,
+            "max": 33.725656000001436
+          },
+          "validation_ms": {
+            "p50": 0.4526079999891408,
+            "p95": 0.5703103000342935,
+            "p99": 0.6228624200213062,
+            "max": 0.932927999997446
+          },
+          "inference_ms": {
+            "p50": 0.6935684999973546,
+            "p95": 0.8372689499850594,
+            "p99": 0.9320886900053438,
+            "max": 1.1991379999471974
+          },
+          "dispatch_lag_ms": {
+            "p50": 1.2414910000018153,
+            "p95": 2.1903383999472226,
+            "p99": 2.2744857899999715,
+            "max": 3.9069440000503164
+          },
+          "header_send_lag_ms": {
+            "p50": 1.4741825000044173,
+            "p95": 2.406572749984548,
+            "p99": 2.5178715199854196,
+            "max": 4.11377599999696
+          },
+          "generator_limited": false,
+          "risk_workers": 2,
+          "affinity": {
+            "generator": [
+              7
+            ],
+            "services": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "risk_usage": {
+            "samples": 60,
+            "max_processes": 4,
+            "rss_mib": {
+              "p50": 410.017578125,
+              "p95": 410.258203125,
+              "p99": 410.2711328125,
+              "max": 410.2734375
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 13.866017003887942,
+              "p95": 15.880849830558113,
+              "p99": 17.737061903747247,
+              "max": 17.867941084989607
+            },
+            "cpu_pct_mean": 13.270730113363832
+          },
+          "gateway_usage": {
+            "samples": 60,
+            "max_processes": 4,
+            "rss_mib": {
+              "p50": 144.146484375,
+              "p95": 144.519921875,
+              "p99": 144.542265625,
+              "max": 144.546875
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 19.8308279660209,
+              "p95": 23.815411401084276,
+              "p99": 23.825268886285357,
+              "max": 23.826208253673926
+            },
+            "cpu_pct_mean": 19.36990880554038
+          }
+        },
+        {
+          "name": "gateway-2-100",
+          "offered_rps": 100,
+          "duration_s": 30.0,
+          "started_monotonic": 496.937935174,
+          "scheduled": 3000,
+          "successful": 3000,
+          "http_statuses": {
+            "200": 3000
+          },
+          "routes": {
+            "confirm": 1246,
+            "allow": 1754
+          },
+          "client_errors": {},
+          "refusals": {},
+          "timeout_fraction": 0.0,
+          "overloaded_fraction": 0.0,
+          "overloaded_ms": null,
+          "failure_fraction": 0.0,
+          "achieved_rps": 100.0,
+          "successful_per_offered_second_including_drain": 100.0,
+          "max_inflight": 3,
+          "client_ms": {
+            "p50": 7.211538500030201,
+            "p95": 7.945870349965389,
+            "p99": 8.539912739937549,
+            "max": 30.626985999958833
+          },
+          "all_completions_ms": {
+            "p50": 7.211538500030201,
+            "p95": 7.945870349965389,
+            "p99": 8.539912739937549,
+            "max": 30.626985999958833
+          },
+          "validation_ms": {
+            "p50": 0.45807550003473807,
+            "p95": 0.5562525000414098,
+            "p99": 0.6186493099653483,
+            "max": 1.263101999995797
+          },
+          "inference_ms": {
+            "p50": 0.6794899999817972,
+            "p95": 0.7731993000390955,
+            "p99": 0.892160959988928,
+            "max": 1.2184939999997368
+          },
+          "dispatch_lag_ms": {
+            "p50": 0.7404269999824464,
+            "p95": 1.2237911999932294,
+            "p99": 1.2835504200103285,
+            "max": 4.224217000000863
+          },
+          "header_send_lag_ms": {
+            "p50": 0.9538449999695331,
+            "p95": 1.4459274999921945,
+            "p99": 1.5233507900160235,
+            "max": 4.4336480000310985
+          },
+          "generator_limited": false,
+          "risk_workers": 2,
+          "affinity": {
+            "generator": [
+              7
+            ],
+            "services": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "risk_usage": {
+            "samples": 60,
+            "max_processes": 4,
+            "rss_mib": {
+              "p50": 410.41796875,
+              "p95": 410.62109375,
+              "p99": 410.628203125,
+              "max": 410.6328125
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 25.80800936641637,
+              "p95": 28.78831338051851,
+              "p99": 29.791352671279025,
+              "max": 29.791434930678516
+            },
+            "cpu_pct_mean": 25.405662373904686
+          },
+          "gateway_usage": {
+            "samples": 60,
+            "max_processes": 4,
+            "rss_mib": {
+              "p50": 144.970703125,
+              "p95": 145.4734375,
+              "p99": 145.499296875,
+              "max": 145.50390625
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 37.713381917908,
+              "p95": 39.723296071437865,
+              "p99": 42.63684641605148,
+              "max": 43.693733841110735
+            },
+            "cpu_pct_mean": 36.98078554521
+          }
+        },
+        {
+          "name": "gateway-2-200",
+          "offered_rps": 200,
+          "duration_s": 30.0,
+          "started_monotonic": 532.048968553,
+          "scheduled": 6000,
+          "successful": 6000,
+          "http_statuses": {
+            "200": 6000
+          },
+          "routes": {
+            "confirm": 2494,
+            "allow": 3506
+          },
+          "client_errors": {},
+          "refusals": {},
+          "timeout_fraction": 0.0,
+          "overloaded_fraction": 0.0,
+          "overloaded_ms": null,
+          "failure_fraction": 0.0,
+          "achieved_rps": 199.96666666666667,
+          "successful_per_offered_second_including_drain": 200.0,
+          "max_inflight": 8,
+          "client_ms": {
+            "p50": 6.929020000029595,
+            "p95": 8.511647200043626,
+            "p99": 9.711435500038307,
+            "max": 41.28513599994221
+          },
+          "all_completions_ms": {
+            "p50": 6.929020000029595,
+            "p95": 8.511647200043626,
+            "p99": 9.711435500038307,
+            "max": 41.28513599994221
+          },
+          "validation_ms": {
+            "p50": 0.4383909999887692,
+            "p95": 0.5519096500222531,
+            "p99": 0.9592316400164703,
+            "max": 5.17968799999835
+          },
+          "inference_ms": {
+            "p50": 0.6591040000216708,
+            "p95": 0.7889643999988039,
+            "p99": 0.8841577999862696,
+            "max": 2.937567999993007
+          },
+          "dispatch_lag_ms": {
+            "p50": 0.758373499991194,
+            "p95": 1.2146855499111098,
+            "p99": 1.3949264099733232,
+            "max": 4.465344999971421
+          },
+          "header_send_lag_ms": {
+            "p50": 0.9595760000138398,
+            "p95": 1.4265055499151913,
+            "p99": 1.5812516099583718,
+            "max": 4.624648000003617
+          },
+          "generator_limited": false,
+          "risk_workers": 2,
+          "affinity": {
+            "generator": [
+              7
+            ],
+            "services": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "risk_usage": {
+            "samples": 60,
+            "max_processes": 4,
+            "rss_mib": {
+              "p50": 410.849609375,
+              "p95": 411.0474609375,
+              "p99": 411.065703125,
+              "max": 411.0703125
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 47.57927568712494,
+              "p95": 51.57664161459113,
+              "p99": 51.6177993876808,
+              "max": 51.632155485702526
+            },
+            "cpu_pct_mean": 46.87541491591856
+          },
+          "gateway_usage": {
+            "samples": 60,
+            "max_processes": 4,
+            "rss_mib": {
+              "p50": 145.548828125,
+              "p95": 146.255078125,
+              "p99": 146.32921875,
+              "max": 146.34765625
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 69.50604390002991,
+              "p95": 75.38150332986899,
+              "p99": 77.21887634258296,
+              "max": 77.33899014769158
+            },
+            "cpu_pct_mean": 70.4123473339346
+          }
+        },
+        {
+          "name": "gateway-2-400",
+          "offered_rps": 400,
+          "duration_s": 30.0,
+          "started_monotonic": 567.785846194,
+          "scheduled": 12000,
+          "successful": 11998,
+          "http_statuses": {
+            "200": 12000
+          },
+          "routes": {
+            "confirm": 4973,
+            "allow": 7025,
+            "hold": 2
+          },
+          "client_errors": {},
+          "refusals": {
+            "overloaded": 2
+          },
+          "timeout_fraction": 0.0,
+          "overloaded_fraction": 0.0,
+          "overloaded_ms": null,
+          "failure_fraction": 0.00016666666666666666,
+          "achieved_rps": 399.8666666666667,
+          "successful_per_offered_second_including_drain": 399.93333333333334,
+          "max_inflight": 17,
+          "client_ms": {
+            "p50": 7.088271999975859,
+            "p95": 10.915424250106296,
+            "p99": 14.063863380046097,
+            "max": 96.72915300006935
+          },
+          "all_completions_ms": {
+            "p50": 7.088363000036679,
+            "p95": 10.919141500079377,
+            "p99": 14.117491869958494,
+            "max": 96.72915300006935
+          },
+          "validation_ms": {
+            "p50": 0.5450904999975137,
+            "p95": 1.4210524999327836,
+            "p99": 2.2100984300072986,
+            "max": 12.285733999988224
+          },
+          "inference_ms": {
+            "p50": 0.5947025000523354,
+            "p95": 1.1201004499298506,
+            "p99": 1.7081376400051342,
+            "max": 79.59535500003767
+          },
+          "dispatch_lag_ms": {
+            "p50": 0.6278989999941587,
+            "p95": 1.147965399985651,
+            "p99": 1.3057599100420707,
+            "max": 4.162324000049011
+          },
+          "header_send_lag_ms": {
+            "p50": 0.7984444999920015,
+            "p95": 1.334267100088482,
+            "p99": 1.493502320068956,
+            "max": 4.311456999971597
+          },
+          "generator_limited": false,
+          "risk_workers": 2,
+          "affinity": {
+            "generator": [
+              7
+            ],
+            "services": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "risk_usage": {
+            "samples": 60,
+            "max_processes": 4,
+            "rss_mib": {
+              "p50": 412.755859375,
+              "p95": 413.0203125,
+              "p99": 413.0477734375,
+              "max": 413.0546875
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 85.34948974561395,
+              "p95": 91.4941633105044,
+              "p99": 97.7383995445334,
+              "max": 101.1445898601837
+            },
+            "cpu_pct_mean": 85.29815526669128
+          },
+          "gateway_usage": {
+            "samples": 60,
+            "max_processes": 4,
+            "rss_mib": {
+              "p50": 146.708984375,
+              "p95": 148.0138671875,
+              "p99": 148.1127734375,
+              "max": 148.12890625
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 131.07934846653308,
+              "p95": 140.989875219445,
+              "p99": 144.6865847644973,
+              "max": 147.4761074343576
+            },
+            "cpu_pct_mean": 132.21955170166953
+          }
+        },
+        {
+          "name": "gateway-2-800",
+          "offered_rps": 800,
+          "duration_s": 30.0,
+          "started_monotonic": 603.247963571,
+          "scheduled": 24000,
+          "successful": 495,
+          "http_statuses": {
+            "200": 24000
+          },
+          "routes": {
+            "confirm": 213,
+            "allow": 282,
+            "hold": 23505
+          },
+          "client_errors": {},
+          "refusals": {
+            "overloaded": 17,
+            "timeout": 1049,
+            "circuit_open": 22439
+          },
+          "timeout_fraction": 0.043708333333333335,
+          "overloaded_fraction": 0.0,
+          "overloaded_ms": null,
+          "failure_fraction": 0.979375,
+          "achieved_rps": 16.5,
+          "successful_per_offered_second_including_drain": 16.5,
+          "max_inflight": 111,
+          "client_ms": {
+            "p50": 71.59179400002813,
+            "p95": 132.85056799999208,
+            "p99": 144.45243320001055,
+            "max": 151.14178600003925
+          },
+          "all_completions_ms": {
+            "p50": 1.806694499975947,
+            "p95": 109.35985654997455,
+            "p99": 158.4775293800236,
+            "max": 206.4748629999258
+          },
+          "validation_ms": {
+            "p50": 4.12296799993328,
+            "p95": 10.89886960000967,
+            "p99": 15.733296180017092,
+            "max": 25.932027999942875
+          },
+          "inference_ms": {
+            "p50": 0.891998000042804,
+            "p95": 2.175526400060331,
+            "p99": 3.662144520014863,
+            "max": 4.1471299999784605
+          },
+          "dispatch_lag_ms": {
+            "p50": 0.48261700004559316,
+            "p95": 1.1162514000034207,
+            "p99": 1.2165941198895776,
+            "max": 3.973454999936621
+          },
+          "header_send_lag_ms": {
+            "p50": 0.611679500025275,
+            "p95": 1.251925450037561,
+            "p99": 1.4058536099696533,
+            "max": 4.1643469999144145
+          },
+          "generator_limited": false,
+          "risk_workers": 2,
+          "affinity": {
+            "generator": [
+              7
+            ],
+            "services": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "risk_usage": {
+            "samples": 60,
+            "max_processes": 4,
+            "rss_mib": {
+              "p50": 416.51171875,
+              "p95": 417.3796875,
+              "p99": 417.39453125,
+              "max": 417.39453125
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 1.9819922683431357,
+              "p95": 63.62335382309687,
+              "p99": 70.30803177948732,
+              "max": 71.42782257021511
+            },
+            "cpu_pct_mean": 12.980376271072151
+          },
+          "gateway_usage": {
+            "samples": 60,
+            "max_processes": 4,
+            "rss_mib": {
+              "p50": 151.94140625,
+              "p95": 152.5365234375,
+              "p99": 152.5625,
+              "max": 152.5625
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 75.34263505708263,
+              "p95": 141.65613409312948,
+              "p99": 151.0214144497031,
+              "max": 152.79008041079342
+            },
+            "cpu_pct_mean": 88.52480501495708
+          }
+        }
+      ]
+    },
+    "4": {
+      "service_processes": 8,
+      "exceeds_physical_cores": true,
+      "capacity_rps": 400,
+      "steps": [
+        {
+          "offered_rps": 50,
+          "p95_all_ms": 8.979952200030539,
+          "failure_fraction": 0.0,
+          "hold_fraction": 0.0,
+          "client_error_fraction": 0.0,
+          "successful_rps": 50.0,
+          "generator_limited": false,
+          "passes": true
+        },
+        {
+          "offered_rps": 100,
+          "p95_all_ms": 7.953465399947389,
+          "failure_fraction": 0.0,
+          "hold_fraction": 0.0,
+          "client_error_fraction": 0.0,
+          "successful_rps": 100.0,
+          "generator_limited": false,
+          "passes": true
+        },
+        {
+          "offered_rps": 200,
+          "p95_all_ms": 8.013139149977633,
+          "failure_fraction": 0.0,
+          "hold_fraction": 0.0,
+          "client_error_fraction": 0.0,
+          "successful_rps": 199.96666666666667,
+          "generator_limited": false,
+          "passes": true
+        },
+        {
+          "offered_rps": 400,
+          "p95_all_ms": 9.651079949929908,
+          "failure_fraction": 0.0,
+          "hold_fraction": 0.0,
+          "client_error_fraction": 0.0,
+          "successful_rps": 399.9,
+          "generator_limited": false,
+          "passes": true
+        },
+        {
+          "offered_rps": 800,
+          "p95_all_ms": 58.663192799895114,
+          "failure_fraction": 0.18841666666666668,
+          "hold_fraction": 0.18841666666666668,
+          "client_error_fraction": 0.0,
+          "successful_rps": 648.9666666666667,
+          "generator_limited": false,
+          "passes": false
+        }
+      ],
+      "results": [
+        {
+          "name": "gateway-4-50",
+          "offered_rps": 50,
+          "duration_s": 30.0,
+          "started_monotonic": 639.352179821,
+          "scheduled": 1500,
+          "successful": 1500,
+          "http_statuses": {
+            "200": 1500
+          },
+          "routes": {
+            "confirm": 627,
+            "allow": 873
+          },
+          "client_errors": {},
+          "refusals": {},
+          "timeout_fraction": 0.0,
+          "overloaded_fraction": 0.0,
+          "overloaded_ms": null,
+          "failure_fraction": 0.0,
+          "achieved_rps": 50.0,
+          "successful_per_offered_second_including_drain": 50.0,
+          "max_inflight": 2,
+          "client_ms": {
+            "p50": 7.80191699993793,
+            "p95": 8.979952200030539,
+            "p99": 10.277536369890186,
+            "max": 31.046110999909615
+          },
+          "all_completions_ms": {
+            "p50": 7.80191699993793,
+            "p95": 8.979952200030539,
+            "p99": 10.277536369890186,
+            "max": 31.046110999909615
+          },
+          "validation_ms": {
+            "p50": 0.4383650000363559,
+            "p95": 0.5654228000025796,
+            "p99": 0.6299780700408064,
+            "max": 0.796056000012868
+          },
+          "inference_ms": {
+            "p50": 0.6917494999925111,
+            "p95": 0.791591549932491,
+            "p99": 0.9138988299866924,
+            "max": 0.9771740000132922
+          },
+          "dispatch_lag_ms": {
+            "p50": 1.2161999999307227,
+            "p95": 2.1614064000402777,
+            "p99": 2.2660027099243507,
+            "max": 4.9629860000095505
+          },
+          "header_send_lag_ms": {
+            "p50": 1.4346774999580703,
+            "p95": 2.373628149985052,
+            "p99": 2.50269769996521,
+            "max": 5.167765999999574
+          },
+          "generator_limited": false,
+          "risk_workers": 4,
+          "affinity": {
+            "generator": [
+              7
+            ],
+            "services": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "risk_usage": {
+            "samples": 60,
+            "max_processes": 6,
+            "rss_mib": {
+              "p50": 778.8828125,
+              "p95": 779.129296875,
+              "p99": 779.1461328125,
+              "max": 779.1484375
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 13.877790511419487,
+              "p95": 15.864157375233106,
+              "p99": 16.705254747714065,
+              "max": 17.85431245266653
+            },
+            "cpu_pct_mean": 13.516269726912807
+          },
+          "gateway_usage": {
+            "samples": 60,
+            "max_processes": 6,
+            "rss_mib": {
+              "p50": 246.880859375,
+              "p95": 247.301171875,
+              "p99": 247.339140625,
+              "max": 247.34375
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 19.8180721193882,
+              "p95": 23.798727276194587,
+              "p99": 23.97986543370266,
+              "max": 24.222469838496256
+            },
+            "cpu_pct_mean": 19.356229485245965
+          }
+        },
+        {
+          "name": "gateway-4-100",
+          "offered_rps": 100,
+          "duration_s": 30.0,
+          "started_monotonic": 682.851572484,
+          "scheduled": 3000,
+          "successful": 3000,
+          "http_statuses": {
+            "200": 3000
+          },
+          "routes": {
+            "confirm": 1246,
+            "allow": 1754
+          },
+          "client_errors": {},
+          "refusals": {},
+          "timeout_fraction": 0.0,
+          "overloaded_fraction": 0.0,
+          "overloaded_ms": null,
+          "failure_fraction": 0.0,
+          "achieved_rps": 100.0,
+          "successful_per_offered_second_including_drain": 100.0,
+          "max_inflight": 3,
+          "client_ms": {
+            "p50": 7.076183499975741,
+            "p95": 7.953465399947389,
+            "p99": 8.804874929973039,
+            "max": 33.12255000003006
+          },
+          "all_completions_ms": {
+            "p50": 7.076183499975741,
+            "p95": 7.953465399947389,
+            "p99": 8.804874929973039,
+            "max": 33.12255000003006
+          },
+          "validation_ms": {
+            "p50": 0.4628455000101894,
+            "p95": 0.5524104499670555,
+            "p99": 0.6105424199756724,
+            "max": 0.7770340000661236
+          },
+          "inference_ms": {
+            "p50": 0.6762415000025612,
+            "p95": 0.7744059500168987,
+            "p99": 0.9153631299875534,
+            "max": 1.068809000003057
+          },
+          "dispatch_lag_ms": {
+            "p50": 0.7436879998863333,
+            "p95": 1.1858429500591683,
+            "p99": 1.2577398799362516,
+            "max": 3.57858099994246
+          },
+          "header_send_lag_ms": {
+            "p50": 0.944984499938073,
+            "p95": 1.3945591500259977,
+            "p99": 1.5604574099904758,
+            "max": 3.8845749999154577
+          },
+          "generator_limited": false,
+          "risk_workers": 4,
+          "affinity": {
+            "generator": [
+              7
+            ],
+            "services": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "risk_usage": {
+            "samples": 60,
+            "max_processes": 6,
+            "rss_mib": {
+              "p50": 779.693359375,
+              "p95": 779.89453125,
+              "p99": 779.9078515625,
+              "max": 779.91015625
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 25.753391089659633,
+              "p95": 29.87262664479385,
+              "p99": 32.5837763081288,
+              "max": 33.7383899601288
+            },
+            "cpu_pct_mean": 25.46597021902501
+          },
+          "gateway_usage": {
+            "samples": 60,
+            "max_processes": 6,
+            "rss_mib": {
+              "p50": 249.41015625,
+              "p95": 249.93046875,
+              "p99": 249.9618359375,
+              "max": 249.96875
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 37.638653121797475,
+              "p95": 41.66683795332094,
+              "p99": 43.6412303843182,
+              "max": 43.65003271986739
+            },
+            "cpu_pct_mean": 37.00413046263803
+          }
+        },
+        {
+          "name": "gateway-4-200",
+          "offered_rps": 200,
+          "duration_s": 30.0,
+          "started_monotonic": 720.597494441,
+          "scheduled": 6000,
+          "successful": 6000,
+          "http_statuses": {
+            "200": 6000
+          },
+          "routes": {
+            "confirm": 2494,
+            "allow": 3506
+          },
+          "client_errors": {},
+          "refusals": {},
+          "timeout_fraction": 0.0,
+          "overloaded_fraction": 0.0,
+          "overloaded_ms": null,
+          "failure_fraction": 0.0,
+          "achieved_rps": 199.96666666666667,
+          "successful_per_offered_second_including_drain": 200.0,
+          "max_inflight": 7,
+          "client_ms": {
+            "p50": 6.937428000014734,
+            "p95": 8.013139149977633,
+            "p99": 8.872348700047047,
+            "max": 33.14567699999316
+          },
+          "all_completions_ms": {
+            "p50": 6.937428000014734,
+            "p95": 8.013139149977633,
+            "p99": 8.872348700047047,
+            "max": 33.14567699999316
+          },
+          "validation_ms": {
+            "p50": 0.4531295000447244,
+            "p95": 0.5496161999815286,
+            "p99": 0.6257810800241261,
+            "max": 1.7793440000559713
+          },
+          "inference_ms": {
+            "p50": 0.6648885000117843,
+            "p95": 0.7962147499370076,
+            "p99": 0.9005009199700004,
+            "max": 1.8485779999082297
+          },
+          "dispatch_lag_ms": {
+            "p50": 0.7460780000201339,
+            "p95": 1.1828634500943735,
+            "p99": 1.4092115500329785,
+            "max": 4.173327999978937
+          },
+          "header_send_lag_ms": {
+            "p50": 0.9447164999869528,
+            "p95": 1.3952959500386442,
+            "p99": 1.6207905100873181,
+            "max": 4.34145899998839
+          },
+          "generator_limited": false,
+          "risk_workers": 4,
+          "affinity": {
+            "generator": [
+              7
+            ],
+            "services": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "risk_usage": {
+            "samples": 60,
+            "max_processes": 6,
+            "rss_mib": {
+              "p50": 782.111328125,
+              "p95": 782.4185546875,
+              "p99": 782.444609375,
+              "max": 782.44921875
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 49.51157445740471,
+              "p95": 53.558093454710146,
+              "p99": 54.172489132084216,
+              "max": 54.97530018036772
+            },
+            "cpu_pct_mean": 49.268047042617454
+          },
+          "gateway_usage": {
+            "samples": 60,
+            "max_processes": 6,
+            "rss_mib": {
+              "p50": 252.185546875,
+              "p95": 253.083203125,
+              "p99": 253.1394140625,
+              "max": 253.16015625
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 73.05625477138094,
+              "p95": 79.2936571126036,
+              "p99": 82.1087390024896,
+              "max": 83.2560162462588
+            },
+            "cpu_pct_mean": 72.85939785214713
+          }
+        },
+        {
+          "name": "gateway-4-400",
+          "offered_rps": 400,
+          "duration_s": 30.0,
+          "started_monotonic": 762.77872156,
+          "scheduled": 12000,
+          "successful": 12000,
+          "http_statuses": {
+            "200": 12000
+          },
+          "routes": {
+            "confirm": 4973,
+            "allow": 7027
+          },
+          "client_errors": {},
+          "refusals": {},
+          "timeout_fraction": 0.0,
+          "overloaded_fraction": 0.0,
+          "overloaded_ms": null,
+          "failure_fraction": 0.0,
+          "achieved_rps": 399.9,
+          "successful_per_offered_second_including_drain": 400.0,
+          "max_inflight": 16,
+          "client_ms": {
+            "p50": 7.079566500010515,
+            "p95": 9.651079949929908,
+            "p99": 11.880512749921763,
+            "max": 63.92637500005094
+          },
+          "all_completions_ms": {
+            "p50": 7.079566500010515,
+            "p95": 9.651079949929908,
+            "p99": 11.880512749921763,
+            "max": 63.92637500005094
+          },
+          "validation_ms": {
+            "p50": 0.4887549999921248,
+            "p95": 1.097428450009374,
+            "p99": 1.6990280799495856,
+            "max": 8.634565999955157
+          },
+          "inference_ms": {
+            "p50": 0.6350075000227662,
+            "p95": 0.9413151000273955,
+            "p99": 1.381960720045754,
+            "max": 4.535965999934888
+          },
+          "dispatch_lag_ms": {
+            "p50": 0.6535480000025018,
+            "p95": 1.1637160500583832,
+            "p99": 1.4077328900452823,
+            "max": 4.273546000035822
+          },
+          "header_send_lag_ms": {
+            "p50": 0.8202205000316098,
+            "p95": 1.351464100002886,
+            "p99": 1.5842091699505545,
+            "max": 4.4774689999940165
+          },
+          "generator_limited": false,
+          "risk_workers": 4,
+          "affinity": {
+            "generator": [
+              7
+            ],
+            "services": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "risk_usage": {
+            "samples": 60,
+            "max_processes": 6,
+            "rss_mib": {
+              "p50": 785.19140625,
+              "p95": 785.7626953125,
+              "p99": 785.79546875,
+              "max": 785.8046875
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 93.02751197223117,
+              "p95": 98.96738700934611,
+              "p99": 101.00491906094933,
+              "max": 101.05131149216525
+            },
+            "cpu_pct_mean": 92.65628598212923
+          },
+          "gateway_usage": {
+            "samples": 60,
+            "max_processes": 6,
+            "rss_mib": {
+              "p50": 253.513671875,
+              "p95": 254.9986328125,
+              "p99": 255.100546875,
+              "max": 255.1328125
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 140.3497935136537,
+              "p95": 146.56151657025404,
+              "p99": 150.88161486821895,
+              "max": 152.4334333738163
+            },
+            "cpu_pct_mean": 139.55676824181478
+          }
+        },
+        {
+          "name": "gateway-4-800",
+          "offered_rps": 800,
+          "duration_s": 30.0,
+          "started_monotonic": 800.87522478,
+          "scheduled": 24000,
+          "successful": 19478,
+          "http_statuses": {
+            "200": 24000
+          },
+          "routes": {
+            "confirm": 8066,
+            "allow": 11412,
+            "hold": 4522
+          },
+          "client_errors": {},
+          "refusals": {
+            "overloaded": 13,
+            "timeout": 395,
+            "circuit_open": 4114
+          },
+          "timeout_fraction": 0.016458333333333332,
+          "overloaded_fraction": 0.0,
+          "overloaded_ms": null,
+          "failure_fraction": 0.18841666666666668,
+          "achieved_rps": 648.9666666666667,
+          "successful_per_offered_second_including_drain": 649.2666666666667,
+          "max_inflight": 119,
+          "client_ms": {
+            "p50": 11.252787499984152,
+            "p95": 51.988254750023046,
+            "p99": 100.54204815993555,
+            "max": 163.5547339999448
+          },
+          "all_completions_ms": {
+            "p50": 10.417661499957376,
+            "p95": 58.663192799895114,
+            "p99": 121.19165419992441,
+            "max": 207.8137109999716
+          },
+          "validation_ms": {
+            "p50": 1.1104449999947974,
+            "p95": 4.776582299996334,
+            "p99": 7.647071540033017,
+            "max": 44.572045999984766
+          },
+          "inference_ms": {
+            "p50": 0.7934150000323825,
+            "p95": 2.0002530000454044,
+            "p99": 3.383188629982213,
+            "max": 85.51885500003209
+          },
+          "dispatch_lag_ms": {
+            "p50": 0.5494939999834969,
+            "p95": 1.1857068498898116,
+            "p99": 2.5486115299599725,
+            "max": 71.00280799988923
+          },
+          "header_send_lag_ms": {
+            "p50": 0.7097924999470706,
+            "p95": 1.3744071499672825,
+            "p99": 2.76815503993588,
+            "max": 71.1823409999397
+          },
+          "generator_limited": false,
+          "risk_workers": 4,
+          "affinity": {
+            "generator": [
+              7
+            ],
+            "services": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ]
+          },
+          "risk_usage": {
+            "samples": 60,
+            "max_processes": 6,
+            "rss_mib": {
+              "p50": 787.8203125,
+              "p95": 790.223046875,
+              "p99": 790.2566015625,
+              "max": 790.27734375
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 180.8174394804072,
+              "p95": 209.40527126483983,
+              "p99": 211.20614194087213,
+              "max": 211.26768391710203
+            },
+            "cpu_pct_mean": 162.65430799001774
+          },
+          "gateway_usage": {
+            "samples": 60,
+            "max_processes": 6,
+            "rss_mib": {
+              "p50": 256.974609375,
+              "p95": 260.4125,
+              "p99": 260.5389453125,
+              "max": 260.578125
+            },
+            "cpu_pct_of_one_core": {
+              "p50": 306.499041668458,
+              "p95": 360.7607635113278,
+              "p99": 386.98817753356536,
+              "max": 394.64666300602767
+            },
+            "cpu_pct_mean": 283.4980999050471
+          }
+        }
+      ]
+    }
+  }
+}
