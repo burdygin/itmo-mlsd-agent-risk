@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from agent_risk.dataset import Example, json_mapping, read_json, sha256
-from agent_risk.figures import save_svg
+from agent_risk.figures import TEAL, save_svg
 from agent_risk.frozen_analysis import load_validation, raw_threshold
 from agent_risk.metrics import BOOTSTRAP_REPEATS, Scored, decisions, family_draws
 from agent_risk.ml_backend import FloatArray
@@ -128,6 +128,7 @@ def _figure(
     fig, (top, bottom) = plt.subplots(2, 1, figsize=(8.2, 6.6), sharex=True, layout="constrained")
     for name, label, color, style in (
         ("B1", "B1", "#3f3f3f", "--"),
+        ("lr", "Логистическая регрессия", TEAL, "-."),
         ("catboost", "CatBoost", "#c2571a", "-"),
     ):
         p = points[name]

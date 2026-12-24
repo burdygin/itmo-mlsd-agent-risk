@@ -241,6 +241,19 @@ def _overload(data: Path, out: Path) -> None:
     save_svg(fig, out / "load_overload.svg")
 
 
+def _line_note(ax: Axes, y: float, text: str) -> None:
+    """Name a horizontal reference line on its own panel, at the left edge above the line."""
+    ax.annotate(
+        text,
+        (0, y),
+        xycoords=("axes fraction", "data"),
+        xytext=(6, 4),
+        textcoords="offset points",
+        color="#5d6471",
+        fontsize=9,
+    )
+
+
 def _gateway_capacity(data: Path, out: Path) -> None:
     result = json_mapping(read_json(data / "gateway_capacity.json"))
     by_workers = json_mapping(result["by_workers"])
@@ -275,22 +288,29 @@ def _gateway_capacity(data: Path, out: Path) -> None:
                 )
     latency.set_yscale("log")
     latency.yaxis.set_major_formatter(ScalarFormatter())
-    latency.axhline(50, color="#5d6471", linestyle="--", label="Бюджет 50 мс")
+    latency.axhline(50, color="#5d6471", linestyle="--")
+    _line_note(latency, 50, "бюджет 50 мс")
     latency.set_ylabel("p95 всех попыток, мс")
-    failures.axhline(1, color="#5d6471", linestyle="--", label="Порог 1%")
+    failures.axhline(1, color="#5d6471", linestyle="--")
+    _line_note(failures, 1, "порог 1%")
     failures.set_ylabel("hold, таймауты и ошибки, %")
     failures.set_ylim(-3, 103)
-    completed.plot(
-        frequencies, frequencies, color="#5d6471", linestyle="--", label="Равно заданной частоте"
+    completed.plot(frequencies, frequencies, color="#5d6471", linestyle="--")
+    completed.annotate(
+        "равно заданной частоте",
+        (frequencies[-1], frequencies[-1]),
+        xytext=(-10, 0),
+        textcoords="offset points",
+        ha="right",
+        va="center",
+        color="#5d6471",
+        fontsize=9,
     )
     completed.set_ylabel("Штатных ответов в секунду")
     for ax in panels:
         _x_axis(ax, frequencies)
         ax.label_outer()
     handles, labels = latency.get_legend_handles_labels()
-    ideal_handles, ideal_labels = completed.get_legend_handles_labels()
-    handles.append(ideal_handles[-1])
-    labels.append(ideal_labels[-1])
     fig.legend(handles, labels, frameon=False, loc="outside lower center", ncol=2, fontsize=9)
     save_svg(fig, out / "load_gateway_capacity.svg")
 
